@@ -43,8 +43,13 @@ namespace qsv {
     // MFX_RATECONTROL_* value.
     std::optional<int> rate_control;
 
-    // QVBR quality 1..51, only meaningful with MFX_RATECONTROL_QVBR.
+    // Quality 1..51. Carries QVBRQuality with MFX_RATECONTROL_QVBR and
+    // ICQQuality with MFX_RATECONTROL_ICQ; ignored by every other mode.
     std::optional<int> qvbr_quality;
+
+    // Quantization parameter for MFX_RATECONTROL_CQP. nullopt leaves the QP to
+    // the runtime, which is what a zero QP means to oneVPL.
+    std::optional<int> constant_qp;
 
     // CO2.LookAheadDepth, 0 = disabled.
     std::optional<int> lookahead_depth;

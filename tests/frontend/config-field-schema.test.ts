@@ -122,6 +122,8 @@ describe('configFieldSchema', () => {
     });
 
     expect(field.kind).toBe('select');
+    // Every value here must be one config.cpp's rate_control_from_view parses;
+    // an unparsed value silently falls back to the oneVPL default.
     expect(field.options?.map(({ value }) => value)).toEqual([
       'auto',
       'cbr',
@@ -130,6 +132,8 @@ describe('configFieldSchema', () => {
       'icq',
       'vcm',
       'cqp',
+      'la',
+      'la_icq',
     ]);
   });
 

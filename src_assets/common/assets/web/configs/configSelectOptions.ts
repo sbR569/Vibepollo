@@ -309,6 +309,8 @@ export function getConfigSelectOptions(
         { label: t('config.qsv_rate_control_icq'), value: 'icq' },
         { label: t('config.qsv_rate_control_vcm'), value: 'vcm' },
         { label: t('config.qsv_rate_control_cqp'), value: 'cqp' },
+        { label: t('config.qsv_rate_control_la'), value: 'la' },
+        { label: t('config.qsv_rate_control_la_icq'), value: 'la_icq' },
       ];
       return ensureIncludesCurrentValue(options, ctx.currentValue);
     }

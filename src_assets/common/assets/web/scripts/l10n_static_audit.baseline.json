@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "generatedAt": "2026-08-02T21:12:59.222Z",
-  "issueCount": 832,
+  "generatedAt": "2026-08-02T21:22:15.618Z",
+  "issueCount": 874,
   "issues": [
     {
       "fingerprint": "fallback-literal|Troubleshooting.vue||troubleshooting.collect_playnite_logs_desc|Export Vibepollo, Playnite, plugin, and display-helper logs.||",
@@ -463,7 +463,7 @@
       "message": "bg.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/bg.json|bg|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/bg.json|bg|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/bg.json",
       "locale": "bg",
@@ -481,7 +481,7 @@
       "message": "bg.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/bg.json|bg|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/bg.json|bg|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/bg.json",
       "locale": "bg",
@@ -499,7 +499,7 @@
       "message": "bg.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/bg.json|bg|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/bg.json|bg|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/bg.json",
       "locale": "bg",
@@ -517,7 +517,7 @@
       "message": "bg.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/bg.json|bg|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/bg.json|bg|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/bg.json",
       "locale": "bg",
@@ -544,7 +544,7 @@
       "message": "bg.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/bg.json|bg|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/bg.json|bg|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/bg.json",
       "locale": "bg",
@@ -569,6 +569,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "bg.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/bg.json|bg|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/bg.json",
+      "locale": "bg",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "bg.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/bg.json|bg|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/bg.json",
+      "locale": "bg",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "bg.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/bg.json|bg|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -607,7 +625,7 @@
       "message": "bg.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/bg.json|bg|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/bg.json|bg|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/bg.json",
       "locale": "bg",
@@ -670,7 +688,7 @@
       "message": "cs.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/cs.json|cs|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/cs.json|cs|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/cs.json",
       "locale": "cs",
@@ -688,7 +706,7 @@
       "message": "cs.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/cs.json|cs|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/cs.json|cs|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/cs.json",
       "locale": "cs",
@@ -706,7 +724,7 @@
       "message": "cs.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/cs.json|cs|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/cs.json|cs|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/cs.json",
       "locale": "cs",
@@ -724,7 +742,7 @@
       "message": "cs.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/cs.json|cs|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/cs.json|cs|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/cs.json",
       "locale": "cs",
@@ -751,7 +769,7 @@
       "message": "cs.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/cs.json|cs|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/cs.json|cs|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/cs.json",
       "locale": "cs",
@@ -776,6 +794,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "cs.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/cs.json|cs|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/cs.json",
+      "locale": "cs",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "cs.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/cs.json|cs|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/cs.json",
+      "locale": "cs",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "cs.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/cs.json|cs|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -814,7 +850,7 @@
       "message": "cs.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/cs.json|cs|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/cs.json|cs|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/cs.json",
       "locale": "cs",
@@ -877,7 +913,7 @@
       "message": "de.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/de.json|de|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/de.json|de|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/de.json",
       "locale": "de",
@@ -895,7 +931,7 @@
       "message": "de.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/de.json|de|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/de.json|de|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/de.json",
       "locale": "de",
@@ -913,7 +949,7 @@
       "message": "de.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/de.json|de|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/de.json|de|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/de.json",
       "locale": "de",
@@ -931,7 +967,7 @@
       "message": "de.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/de.json|de|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/de.json|de|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/de.json",
       "locale": "de",
@@ -958,7 +994,7 @@
       "message": "de.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/de.json|de|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/de.json|de|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/de.json",
       "locale": "de",
@@ -983,6 +1019,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "de.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/de.json|de|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/de.json",
+      "locale": "de",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "de.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/de.json|de|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/de.json",
+      "locale": "de",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "de.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/de.json|de|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -1021,7 +1075,7 @@
       "message": "de.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/de.json|de|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/de.json|de|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/de.json",
       "locale": "de",
@@ -1075,7 +1129,7 @@
       "message": "en_GB.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/en_GB.json|en_GB|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/en_GB.json|en_GB|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/en_GB.json",
       "locale": "en_GB",
@@ -1093,7 +1147,7 @@
       "message": "en_GB.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/en_GB.json|en_GB|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/en_GB.json|en_GB|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/en_GB.json",
       "locale": "en_GB",
@@ -1111,7 +1165,7 @@
       "message": "en_GB.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/en_GB.json|en_GB|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/en_GB.json|en_GB|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/en_GB.json",
       "locale": "en_GB",
@@ -1129,7 +1183,7 @@
       "message": "en_GB.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/en_GB.json|en_GB|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/en_GB.json|en_GB|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/en_GB.json",
       "locale": "en_GB",
@@ -1156,7 +1210,7 @@
       "message": "en_GB.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/en_GB.json|en_GB|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/en_GB.json|en_GB|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/en_GB.json",
       "locale": "en_GB",
@@ -1181,6 +1235,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "en_GB.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/en_GB.json|en_GB|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/en_GB.json",
+      "locale": "en_GB",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "en_GB.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/en_GB.json|en_GB|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/en_GB.json",
+      "locale": "en_GB",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "en_GB.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/en_GB.json|en_GB|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -1219,7 +1291,7 @@
       "message": "en_GB.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/en_GB.json|en_GB|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/en_GB.json|en_GB|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/en_GB.json",
       "locale": "en_GB",
@@ -1291,7 +1363,7 @@
       "message": "en_US.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/en_US.json|en_US|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/en_US.json|en_US|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/en_US.json",
       "locale": "en_US",
@@ -1309,7 +1381,7 @@
       "message": "en_US.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/en_US.json|en_US|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/en_US.json|en_US|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/en_US.json",
       "locale": "en_US",
@@ -1327,7 +1399,7 @@
       "message": "en_US.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/en_US.json|en_US|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/en_US.json|en_US|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/en_US.json",
       "locale": "en_US",
@@ -1345,7 +1417,7 @@
       "message": "en_US.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/en_US.json|en_US|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/en_US.json|en_US|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/en_US.json",
       "locale": "en_US",
@@ -1372,7 +1444,7 @@
       "message": "en_US.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/en_US.json|en_US|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/en_US.json|en_US|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/en_US.json",
       "locale": "en_US",
@@ -1397,6 +1469,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "en_US.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/en_US.json|en_US|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/en_US.json",
+      "locale": "en_US",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "en_US.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/en_US.json|en_US|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/en_US.json",
+      "locale": "en_US",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "en_US.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/en_US.json|en_US|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -1435,7 +1525,7 @@
       "message": "en_US.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/en_US.json|en_US|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/en_US.json|en_US|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/en_US.json",
       "locale": "en_US",
@@ -1516,7 +1606,7 @@
       "message": "es.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/es.json|es|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/es.json|es|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/es.json",
       "locale": "es",
@@ -1534,7 +1624,7 @@
       "message": "es.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/es.json|es|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/es.json|es|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/es.json",
       "locale": "es",
@@ -1552,7 +1642,7 @@
       "message": "es.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/es.json|es|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/es.json|es|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/es.json",
       "locale": "es",
@@ -1570,7 +1660,7 @@
       "message": "es.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/es.json|es|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/es.json|es|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/es.json",
       "locale": "es",
@@ -1597,7 +1687,7 @@
       "message": "es.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/es.json|es|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/es.json|es|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/es.json",
       "locale": "es",
@@ -1622,6 +1712,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "es.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/es.json|es|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/es.json",
+      "locale": "es",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "es.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/es.json|es|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/es.json",
+      "locale": "es",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "es.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/es.json|es|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -1660,7 +1768,7 @@
       "message": "es.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/es.json|es|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/es.json|es|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/es.json",
       "locale": "es",
@@ -1723,7 +1831,7 @@
       "message": "fr.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/fr.json|fr|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/fr.json|fr|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/fr.json",
       "locale": "fr",
@@ -1741,7 +1849,7 @@
       "message": "fr.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/fr.json|fr|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/fr.json|fr|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/fr.json",
       "locale": "fr",
@@ -1759,7 +1867,7 @@
       "message": "fr.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/fr.json|fr|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/fr.json|fr|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/fr.json",
       "locale": "fr",
@@ -1777,7 +1885,7 @@
       "message": "fr.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/fr.json|fr|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/fr.json|fr|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/fr.json",
       "locale": "fr",
@@ -1804,7 +1912,7 @@
       "message": "fr.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/fr.json|fr|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/fr.json|fr|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/fr.json",
       "locale": "fr",
@@ -1829,6 +1937,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "fr.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/fr.json|fr|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/fr.json",
+      "locale": "fr",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "fr.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/fr.json|fr|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/fr.json",
+      "locale": "fr",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "fr.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/fr.json|fr|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -1867,7 +1993,7 @@
       "message": "fr.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/fr.json|fr|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/fr.json|fr|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/fr.json",
       "locale": "fr",
@@ -1930,7 +2056,7 @@
       "message": "hu.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/hu.json|hu|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/hu.json|hu|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/hu.json",
       "locale": "hu",
@@ -1948,7 +2074,7 @@
       "message": "hu.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/hu.json|hu|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/hu.json|hu|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/hu.json",
       "locale": "hu",
@@ -1966,7 +2092,7 @@
       "message": "hu.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/hu.json|hu|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/hu.json|hu|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/hu.json",
       "locale": "hu",
@@ -1984,7 +2110,7 @@
       "message": "hu.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/hu.json|hu|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/hu.json|hu|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/hu.json",
       "locale": "hu",
@@ -2011,7 +2137,7 @@
       "message": "hu.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/hu.json|hu|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/hu.json|hu|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/hu.json",
       "locale": "hu",
@@ -2036,6 +2162,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "hu.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/hu.json|hu|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/hu.json",
+      "locale": "hu",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "hu.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/hu.json|hu|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/hu.json",
+      "locale": "hu",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "hu.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/hu.json|hu|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -2074,7 +2218,7 @@
       "message": "hu.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/hu.json|hu|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/hu.json|hu|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/hu.json",
       "locale": "hu",
@@ -2137,7 +2281,7 @@
       "message": "it.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/it.json|it|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/it.json|it|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/it.json",
       "locale": "it",
@@ -2155,7 +2299,7 @@
       "message": "it.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/it.json|it|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/it.json|it|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/it.json",
       "locale": "it",
@@ -2173,7 +2317,7 @@
       "message": "it.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/it.json|it|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/it.json|it|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/it.json",
       "locale": "it",
@@ -2191,7 +2335,7 @@
       "message": "it.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/it.json|it|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/it.json|it|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/it.json",
       "locale": "it",
@@ -2218,7 +2362,7 @@
       "message": "it.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/it.json|it|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/it.json|it|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/it.json",
       "locale": "it",
@@ -2243,6 +2387,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "it.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/it.json|it|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/it.json",
+      "locale": "it",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "it.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/it.json|it|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/it.json",
+      "locale": "it",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "it.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/it.json|it|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -2281,7 +2443,7 @@
       "message": "it.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/it.json|it|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/it.json|it|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/it.json",
       "locale": "it",
@@ -2344,7 +2506,7 @@
       "message": "ja.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ja.json|ja|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ja.json|ja|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ja.json",
       "locale": "ja",
@@ -2362,7 +2524,7 @@
       "message": "ja.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ja.json|ja|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ja.json|ja|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ja.json",
       "locale": "ja",
@@ -2380,7 +2542,7 @@
       "message": "ja.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ja.json|ja|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ja.json|ja|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ja.json",
       "locale": "ja",
@@ -2398,7 +2560,7 @@
       "message": "ja.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ja.json|ja|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ja.json|ja|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ja.json",
       "locale": "ja",
@@ -2425,7 +2587,7 @@
       "message": "ja.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ja.json|ja|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ja.json|ja|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ja.json",
       "locale": "ja",
@@ -2450,6 +2612,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "ja.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/ja.json|ja|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/ja.json",
+      "locale": "ja",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "ja.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/ja.json|ja|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/ja.json",
+      "locale": "ja",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "ja.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/ja.json|ja|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -2488,7 +2668,7 @@
       "message": "ja.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ja.json|ja|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ja.json|ja|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ja.json",
       "locale": "ja",
@@ -2551,7 +2731,7 @@
       "message": "ko.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ko.json|ko|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ko.json|ko|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ko.json",
       "locale": "ko",
@@ -2569,7 +2749,7 @@
       "message": "ko.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ko.json|ko|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ko.json|ko|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ko.json",
       "locale": "ko",
@@ -2587,7 +2767,7 @@
       "message": "ko.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ko.json|ko|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ko.json|ko|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ko.json",
       "locale": "ko",
@@ -2605,7 +2785,7 @@
       "message": "ko.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ko.json|ko|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ko.json|ko|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ko.json",
       "locale": "ko",
@@ -2632,7 +2812,7 @@
       "message": "ko.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ko.json|ko|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ko.json|ko|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ko.json",
       "locale": "ko",
@@ -2657,6 +2837,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "ko.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/ko.json|ko|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/ko.json",
+      "locale": "ko",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "ko.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/ko.json|ko|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/ko.json",
+      "locale": "ko",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "ko.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/ko.json|ko|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -2695,7 +2893,7 @@
       "message": "ko.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ko.json|ko|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ko.json|ko|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ko.json",
       "locale": "ko",
@@ -2758,7 +2956,7 @@
       "message": "pl.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pl.json|pl|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pl.json|pl|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pl.json",
       "locale": "pl",
@@ -2776,7 +2974,7 @@
       "message": "pl.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pl.json|pl|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pl.json|pl|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pl.json",
       "locale": "pl",
@@ -2794,7 +2992,7 @@
       "message": "pl.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pl.json|pl|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pl.json|pl|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pl.json",
       "locale": "pl",
@@ -2812,7 +3010,7 @@
       "message": "pl.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pl.json|pl|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pl.json|pl|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pl.json",
       "locale": "pl",
@@ -2839,7 +3037,7 @@
       "message": "pl.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pl.json|pl|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pl.json|pl|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pl.json",
       "locale": "pl",
@@ -2864,6 +3062,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "pl.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/pl.json|pl|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/pl.json",
+      "locale": "pl",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "pl.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/pl.json|pl|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/pl.json",
+      "locale": "pl",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "pl.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/pl.json|pl|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -2902,7 +3118,7 @@
       "message": "pl.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pl.json|pl|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pl.json|pl|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pl.json",
       "locale": "pl",
@@ -2965,7 +3181,7 @@
       "message": "pt_BR.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pt_BR.json|pt_BR|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pt_BR.json|pt_BR|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pt_BR.json",
       "locale": "pt_BR",
@@ -2983,7 +3199,7 @@
       "message": "pt_BR.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pt_BR.json|pt_BR|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pt_BR.json|pt_BR|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pt_BR.json",
       "locale": "pt_BR",
@@ -3001,7 +3217,7 @@
       "message": "pt_BR.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pt_BR.json|pt_BR|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pt_BR.json|pt_BR|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pt_BR.json",
       "locale": "pt_BR",
@@ -3019,7 +3235,7 @@
       "message": "pt_BR.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pt_BR.json|pt_BR|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pt_BR.json|pt_BR|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pt_BR.json",
       "locale": "pt_BR",
@@ -3046,7 +3262,7 @@
       "message": "pt_BR.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pt_BR.json|pt_BR|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pt_BR.json|pt_BR|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pt_BR.json",
       "locale": "pt_BR",
@@ -3071,6 +3287,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "pt_BR.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/pt_BR.json|pt_BR|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/pt_BR.json",
+      "locale": "pt_BR",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "pt_BR.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/pt_BR.json|pt_BR|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/pt_BR.json",
+      "locale": "pt_BR",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "pt_BR.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/pt_BR.json|pt_BR|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -3109,7 +3343,7 @@
       "message": "pt_BR.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pt_BR.json|pt_BR|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pt_BR.json|pt_BR|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pt_BR.json",
       "locale": "pt_BR",
@@ -3172,7 +3406,7 @@
       "message": "pt.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pt.json|pt|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pt.json|pt|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pt.json",
       "locale": "pt",
@@ -3190,7 +3424,7 @@
       "message": "pt.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pt.json|pt|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pt.json|pt|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pt.json",
       "locale": "pt",
@@ -3208,7 +3442,7 @@
       "message": "pt.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pt.json|pt|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pt.json|pt|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pt.json",
       "locale": "pt",
@@ -3226,7 +3460,7 @@
       "message": "pt.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pt.json|pt|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pt.json|pt|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pt.json",
       "locale": "pt",
@@ -3253,7 +3487,7 @@
       "message": "pt.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pt.json|pt|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pt.json|pt|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pt.json",
       "locale": "pt",
@@ -3278,6 +3512,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "pt.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/pt.json|pt|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/pt.json",
+      "locale": "pt",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "pt.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/pt.json|pt|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/pt.json",
+      "locale": "pt",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "pt.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/pt.json|pt|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -3316,7 +3568,7 @@
       "message": "pt.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/pt.json|pt|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/pt.json|pt|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/pt.json",
       "locale": "pt",
@@ -3379,7 +3631,7 @@
       "message": "ru.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ru.json|ru|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ru.json|ru|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ru.json",
       "locale": "ru",
@@ -3397,7 +3649,7 @@
       "message": "ru.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ru.json|ru|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ru.json|ru|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ru.json",
       "locale": "ru",
@@ -3415,7 +3667,7 @@
       "message": "ru.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ru.json|ru|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ru.json|ru|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ru.json",
       "locale": "ru",
@@ -3433,7 +3685,7 @@
       "message": "ru.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ru.json|ru|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ru.json|ru|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ru.json",
       "locale": "ru",
@@ -3460,7 +3712,7 @@
       "message": "ru.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ru.json|ru|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ru.json|ru|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ru.json",
       "locale": "ru",
@@ -3485,6 +3737,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "ru.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/ru.json|ru|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/ru.json",
+      "locale": "ru",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "ru.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/ru.json|ru|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/ru.json",
+      "locale": "ru",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "ru.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/ru.json|ru|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -3523,7 +3793,7 @@
       "message": "ru.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/ru.json|ru|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/ru.json|ru|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/ru.json",
       "locale": "ru",
@@ -3586,7 +3856,7 @@
       "message": "sv.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/sv.json|sv|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/sv.json|sv|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/sv.json",
       "locale": "sv",
@@ -3604,7 +3874,7 @@
       "message": "sv.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/sv.json|sv|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/sv.json|sv|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/sv.json",
       "locale": "sv",
@@ -3622,7 +3892,7 @@
       "message": "sv.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/sv.json|sv|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/sv.json|sv|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/sv.json",
       "locale": "sv",
@@ -3640,7 +3910,7 @@
       "message": "sv.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/sv.json|sv|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/sv.json|sv|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/sv.json",
       "locale": "sv",
@@ -3667,7 +3937,7 @@
       "message": "sv.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/sv.json|sv|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/sv.json|sv|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/sv.json",
       "locale": "sv",
@@ -3692,6 +3962,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "sv.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/sv.json|sv|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/sv.json",
+      "locale": "sv",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "sv.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/sv.json|sv|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/sv.json",
+      "locale": "sv",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "sv.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/sv.json|sv|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -3730,7 +4018,7 @@
       "message": "sv.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/sv.json|sv|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/sv.json|sv|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/sv.json",
       "locale": "sv",
@@ -3793,7 +4081,7 @@
       "message": "tr.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/tr.json|tr|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/tr.json|tr|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/tr.json",
       "locale": "tr",
@@ -3811,7 +4099,7 @@
       "message": "tr.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/tr.json|tr|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/tr.json|tr|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/tr.json",
       "locale": "tr",
@@ -3829,7 +4117,7 @@
       "message": "tr.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/tr.json|tr|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/tr.json|tr|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/tr.json",
       "locale": "tr",
@@ -3847,7 +4135,7 @@
       "message": "tr.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/tr.json|tr|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/tr.json|tr|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/tr.json",
       "locale": "tr",
@@ -3874,7 +4162,7 @@
       "message": "tr.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/tr.json|tr|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/tr.json|tr|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/tr.json",
       "locale": "tr",
@@ -3899,6 +4187,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "tr.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/tr.json|tr|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/tr.json",
+      "locale": "tr",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "tr.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/tr.json|tr|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/tr.json",
+      "locale": "tr",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "tr.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/tr.json|tr|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -3937,7 +4243,7 @@
       "message": "tr.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/tr.json|tr|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/tr.json|tr|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/tr.json",
       "locale": "tr",
@@ -4000,7 +4306,7 @@
       "message": "uk.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/uk.json|uk|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/uk.json|uk|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/uk.json",
       "locale": "uk",
@@ -4018,7 +4324,7 @@
       "message": "uk.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/uk.json|uk|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/uk.json|uk|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/uk.json",
       "locale": "uk",
@@ -4036,7 +4342,7 @@
       "message": "uk.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/uk.json|uk|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/uk.json|uk|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/uk.json",
       "locale": "uk",
@@ -4054,7 +4360,7 @@
       "message": "uk.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/uk.json|uk|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/uk.json|uk|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/uk.json",
       "locale": "uk",
@@ -4081,7 +4387,7 @@
       "message": "uk.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/uk.json|uk|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/uk.json|uk|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/uk.json",
       "locale": "uk",
@@ -4106,6 +4412,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "uk.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/uk.json|uk|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/uk.json",
+      "locale": "uk",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "uk.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/uk.json|uk|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/uk.json",
+      "locale": "uk",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "uk.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/uk.json|uk|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -4144,7 +4468,7 @@
       "message": "uk.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/uk.json|uk|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/uk.json|uk|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/uk.json",
       "locale": "uk",
@@ -4207,7 +4531,7 @@
       "message": "vi.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/vi.json|vi|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/vi.json|vi|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/vi.json",
       "locale": "vi",
@@ -4225,7 +4549,7 @@
       "message": "vi.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/vi.json|vi|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/vi.json|vi|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/vi.json",
       "locale": "vi",
@@ -4243,7 +4567,7 @@
       "message": "vi.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/vi.json|vi|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/vi.json|vi|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/vi.json",
       "locale": "vi",
@@ -4261,7 +4585,7 @@
       "message": "vi.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/vi.json|vi|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/vi.json|vi|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/vi.json",
       "locale": "vi",
@@ -4288,7 +4612,7 @@
       "message": "vi.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/vi.json|vi|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/vi.json|vi|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/vi.json",
       "locale": "vi",
@@ -4313,6 +4637,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "vi.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/vi.json|vi|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/vi.json",
+      "locale": "vi",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "vi.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/vi.json|vi|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/vi.json",
+      "locale": "vi",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "vi.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/vi.json|vi|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -4351,7 +4693,7 @@
       "message": "vi.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/vi.json|vi|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/vi.json|vi|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/vi.json",
       "locale": "vi",
@@ -4414,7 +4756,7 @@
       "message": "zh_TW.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/zh_TW.json|zh_TW|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/zh_TW.json|zh_TW|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/zh_TW.json",
       "locale": "zh_TW",
@@ -4432,7 +4774,7 @@
       "message": "zh_TW.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/zh_TW.json|zh_TW|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/zh_TW.json|zh_TW|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/zh_TW.json",
       "locale": "zh_TW",
@@ -4450,7 +4792,7 @@
       "message": "zh_TW.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/zh_TW.json|zh_TW|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/zh_TW.json|zh_TW|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/zh_TW.json",
       "locale": "zh_TW",
@@ -4468,7 +4810,7 @@
       "message": "zh_TW.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/zh_TW.json|zh_TW|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/zh_TW.json|zh_TW|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/zh_TW.json",
       "locale": "zh_TW",
@@ -4495,7 +4837,7 @@
       "message": "zh_TW.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/zh_TW.json|zh_TW|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/zh_TW.json|zh_TW|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/zh_TW.json",
       "locale": "zh_TW",
@@ -4520,6 +4862,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "zh_TW.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/zh_TW.json|zh_TW|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/zh_TW.json",
+      "locale": "zh_TW",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "zh_TW.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/zh_TW.json|zh_TW|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/zh_TW.json",
+      "locale": "zh_TW",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "zh_TW.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/zh_TW.json|zh_TW|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -4558,7 +4918,7 @@
       "message": "zh_TW.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/zh_TW.json|zh_TW|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/zh_TW.json|zh_TW|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/zh_TW.json",
       "locale": "zh_TW",
@@ -4621,7 +4981,7 @@
       "message": "zh.json is missing key config.qsv_async_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/zh.json|zh|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding. Improves quality at a constant bitrate and adds exactly that many frames of latency. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/zh.json|zh|config.qsv_lookahead_depth_desc||Number of frames the encoder analyses ahead of the one it is encoding, from 10 to 100. Improves quality at a constant bitrate and adds exactly that many frames of latency. Only the LA and LA-ICQ rate control modes use it; with any other mode it is ignored. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/zh.json",
       "locale": "zh",
@@ -4639,7 +4999,7 @@
       "message": "zh.json is missing key config.qsv_lookahead_depth"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/zh.json|zh|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the intra refresh some clients request.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/zh.json|zh|config.qsv_ltr_frames_desc||Number of long-term reference frames the encoder keeps so packet loss can be repaired by referring to an older frame instead of sending a new key frame. 0 disables it and recovers with key frames. Mutually exclusive with the rolling intra refresh some clients request: when both apply, long-term references win and intra refresh is switched off for that session.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/zh.json",
       "locale": "zh",
@@ -4657,7 +5017,7 @@
       "message": "zh.json is missing key config.qsv_ltr_frames"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/zh.json|zh|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. 0 disables the cap.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/zh.json|zh|config.qsv_max_frame_size_mode_desc||Caps a single encoded frame at this many average frames, so a sudden scene change cannot produce a packet that stalls the client for seconds. Expressed in whole average frames at the negotiated bitrate and framerate. Applies to the VBR, QVBR and VCM rate control modes only. 0 disables the cap.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/zh.json",
       "locale": "zh",
@@ -4675,7 +5035,7 @@
       "message": "zh.json is missing key config.qsv_max_frame_size_mode"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/zh.json|zh|config.qsv_qvbr_quality_desc||Target quality for the QVBR rate control mode, from 1 (best) to 51 (worst). Ignored by every other mode.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/zh.json|zh|config.qsv_qvbr_quality_desc||Target quality from 1 (best) to 51 (worst). Used by the QVBR, ICQ and LA-ICQ rate control modes; ignored by every other one.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/zh.json",
       "locale": "zh",
@@ -4702,7 +5062,7 @@
       "message": "zh.json is missing key config.qsv_rate_control_cbr"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/zh.json|zh|config.qsv_rate_control_cqp||CQP (constant quantization parameter)|",
+      "fingerprint": "locale-missing-key|public/assets/locale/zh.json|zh|config.qsv_rate_control_cqp||CQP (constant quantization parameter, uses the global Quantization Parameter setting)|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/zh.json",
       "locale": "zh",
@@ -4727,6 +5087,24 @@
       "key": "config.qsv_rate_control_icq",
       "value": null,
       "message": "zh.json is missing key config.qsv_rate_control_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/zh.json|zh|config.qsv_rate_control_la_icq||LA-ICQ (lookahead, intelligent constant quality)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/zh.json",
+      "locale": "zh",
+      "key": "config.qsv_rate_control_la_icq",
+      "value": null,
+      "message": "zh.json is missing key config.qsv_rate_control_la_icq"
+    },
+    {
+      "fingerprint": "locale-missing-key|public/assets/locale/zh.json|zh|config.qsv_rate_control_la||LA (lookahead)|",
+      "rule": "locale-missing-key",
+      "file": "public/assets/locale/zh.json",
+      "locale": "zh",
+      "key": "config.qsv_rate_control_la",
+      "value": null,
+      "message": "zh.json is missing key config.qsv_rate_control_la"
     },
     {
       "fingerprint": "locale-missing-key|public/assets/locale/zh.json|zh|config.qsv_rate_control_qvbr||QVBR (quality-defined variable bitrate)|",
@@ -4765,7 +5143,7 @@
       "message": "zh.json is missing key config.qsv_rate_control"
     },
     {
-      "fingerprint": "locale-missing-key|public/assets/locale/zh.json|zh|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. 0 disables it.|",
+      "fingerprint": "locale-missing-key|public/assets/locale/zh.json|zh|config.qsv_win_brc_desc||Upper bound in kbps for the average bitrate over a one-second window. Limits bursts that a fixed network path cannot carry. Applies to the CBR, VBR, QVBR and LA rate control modes only. 0 disables it.|",
       "rule": "locale-missing-key",
       "file": "public/assets/locale/zh.json",
       "locale": "zh",

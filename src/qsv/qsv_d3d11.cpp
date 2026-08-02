@@ -670,13 +670,48 @@ namespace qsv {
     }
 
     // --- Rate control -------------------------------------------------------
+    // Every field below is verified after Query and after Init, so a field the
+    // runtime is entitled to ignore must not be requested in the first place:
+    // it would come back zeroed and fail the session. The mode also decides
+    // which fields exist at all, because mfxInfoMFX overlays TargetKbps, QPP
+    // and ICQQuality in one union (mfxstructures.h:925-938).
     const auto rate_control = static_cast<mfxU16>(config.rate_control.value_or(MFX_RATECONTROL_VBR));
     requested_param.mfx.RateControlMethod = rate_control;
 
     const bool constant_qp = rate_control == MFX_RATECONTROL_CQP;
-    if (!constant_qp) {
+    const bool constant_quality = rate_control == MFX_RATECONTROL_ICQ ||
+                                  rate_control == MFX_RATECONTROL_LA_ICQ;
+    const bool lookahead_mode = rate_control == MFX_RATECONTROL_LA ||
+                                rate_control == MFX_RATECONTROL_LA_ICQ ||
+                                rate_control == MFX_RATECONTROL_LA_HRD;
+    // "VBR based", per the MaxFrameSize and LowDelayBRC documentation
+    // (mfxstructures.h:1583, :1938-1941).
+    const bool vbr_based = rate_control == MFX_RATECONTROL_VBR ||
+                           rate_control == MFX_RATECONTROL_QVBR ||
+                           rate_control == MFX_RATECONTROL_VCM;
+    // mfxstructures.h:1777-1780 lists exactly these for the sliding window.
+    const bool supports_sliding_window = rate_control == MFX_RATECONTROL_CBR ||
+                                         rate_control == MFX_RATECONTROL_VBR ||
+                                         rate_control == MFX_RATECONTROL_QVBR ||
+                                         rate_control == MFX_RATECONTROL_LA ||
+                                         rate_control == MFX_RATECONTROL_LA_HRD;
+
+    if (constant_qp) {
+      if (config.constant_qp && *config.constant_qp > 0) {
+        const auto qp = static_cast<mfxU16>(std::clamp(*config.constant_qp, 1, 51));
+        requested_param.mfx.QPI = qp;
+        requested_param.mfx.QPP = qp;
+        requested_param.mfx.QPB = qp;
+      }
+    } else if (constant_quality) {
+      // ICQQuality occupies the TargetKbps slot. Writing a bitrate here would
+      // be read back as a quality factor far outside the 1..51 range.
+      requested_param.mfx.ICQQuality = static_cast<mfxU16>(
+        std::clamp(config.qvbr_quality.value_or(23), 1, 51)
+      );
+    } else {
       const int bitrate_kbps = std::max(1, client_config.bitrate);
-      const int window_kbps = config.win_brc_max_avg_kbps.value_or(0);
+      const int window_kbps = supports_sliding_window ? config.win_brc_max_avg_kbps.value_or(0) : 0;
       const int largest_kbps = std::max(bitrate_kbps, window_kbps);
       // TargetKbps/MaxKbps/WinBRCMaxAvgKbps are 16-bit; anything above 65535
       // kbps has to be expressed through BRCParamMultiplier.
@@ -689,7 +724,10 @@ namespace qsv {
         return static_cast<mfxU16>(std::clamp((kbps + divisor - 1) / divisor, 1, MFX_BRC_FIELD_MAX));
       };
       requested_param.mfx.TargetKbps = scale(bitrate_kbps);
-      requested_param.mfx.MaxKbps = scale(bitrate_kbps);
+      if (rate_control != MFX_RATECONTROL_LA) {
+        // MaxKbps is ignored in plain lookahead mode (mfxstructures.h:1364).
+        requested_param.mfx.MaxKbps = scale(bitrate_kbps);
+      }
       if (window_kbps > 0) {
         coding_option3.WinBRCMaxAvgKbps = scale(window_kbps);
         // A one second window, expressed in frames.
@@ -698,6 +736,10 @@ namespace qsv {
           (fps.num + fps.den - 1) / std::max(1, fps.den)
         ));
       }
+    }
+    if (config.win_brc_max_avg_kbps.value_or(0) > 0 && !supports_sliding_window) {
+      BOOST_LOG(warning) << "QSV: ignoring the sliding-window bitrate cap; rate control method "
+                         << rate_control << " does not support it";
     }
     if (rate_control == MFX_RATECONTROL_QVBR && config.qvbr_quality) {
       coding_option3.QVBRQuality = static_cast<mfxU16>(std::clamp(*config.qvbr_quality, 1, 51));
@@ -736,12 +778,27 @@ namespace qsv {
       coding_option2.IntRefQPDelta = static_cast<mfxI16>(intra_refresh.qp_delta);
     }
     if (config.max_frame_size && *config.max_frame_size > 0) {
-      coding_option2.MaxFrameSize = *config.max_frame_size;
-      coding_option3.MaxFrameSizeI = *config.max_frame_size;
-      coding_option3.MaxFrameSizeP = *config.max_frame_size;
+      if (vbr_based) {
+        coding_option2.MaxFrameSize = *config.max_frame_size;
+        coding_option3.MaxFrameSizeI = *config.max_frame_size;
+        coding_option3.MaxFrameSizeP = *config.max_frame_size;
+      } else {
+        BOOST_LOG(warning) << "QSV: ignoring the frame size cap; it applies to VBR based rate "
+                              "control methods only, not method "
+                           << rate_control;
+      }
     }
     if (config.lookahead_depth && *config.lookahead_depth > 0) {
-      coding_option2.LookAheadDepth = static_cast<mfxU16>(*config.lookahead_depth);
+      if (lookahead_mode) {
+        // The documented range is 10 to 100 (mfxstructures.h:1621).
+        coding_option2.LookAheadDepth = static_cast<mfxU16>(
+          std::clamp(*config.lookahead_depth, 10, 100)
+        );
+      } else {
+        BOOST_LOG(warning) << "QSV: ignoring the lookahead depth; it only applies to the lookahead "
+                              "rate control methods, not method "
+                           << rate_control;
+      }
     }
 
     // --- mfxExtCodingOption3 ------------------------------------------------
@@ -750,9 +807,10 @@ namespace qsv {
     if (config.remote_gaming_scenario) {
       coding_option3.ScenarioInfo = MFX_SCENARIO_REMOTE_GAMING;
     }
-    if (!constant_qp) {
+    if (vbr_based) {
       // Keep the BRC inside a single frame budget instead of a one second
-      // buffer; an oversized IDR is a multi-second stall on the client.
+      // buffer; an oversized IDR is a multi-second stall on the client. The
+      // header documents this for VBR, QVBR and VCM only (mfxstructures.h:1938).
       coding_option3.LowDelayBRC = MFX_CODINGOPTION_ON;
     }
     if (yuv444) {
@@ -833,17 +891,30 @@ namespace qsv {
     // product: a runtime may legitimately re-decompose the same bitrate into a
     // different multiplier, and it must also raise the multiplier if its own
     // BufferSizeInKB would overflow mfxU16. Compare the bitrates themselves.
+    // TargetKbps, QPP and ICQQuality share one union, so only the fields that
+    // belong to the requested rate control method mean anything here.
     {
       const long long requested_multiplier = std::max<long long>(1, req.BRCParamMultiplier);
       const long long returned_multiplier = std::max<long long>(1, got.BRCParamMultiplier);
-      if (req.TargetKbps != 0) {
+      const bool quality_mode = req.RateControlMethod == MFX_RATECONTROL_ICQ ||
+                                req.RateControlMethod == MFX_RATECONTROL_LA_ICQ;
+      const bool constant_qp_mode = req.RateControlMethod == MFX_RATECONTROL_CQP;
+      if (quality_mode) {
+        check("mfx.ICQQuality", req.ICQQuality, got.ICQQuality);
+      } else if (constant_qp_mode) {
+        check("mfx.QPI", req.QPI, got.QPI);
+        check("mfx.QPP", req.QPP, got.QPP);
+        check("mfx.QPB", req.QPB, got.QPB);
+      } else if (req.TargetKbps != 0) {
         check(
           "mfx.TargetKbps(*BRCParamMultiplier)",
           requested_multiplier * req.TargetKbps,
           returned_multiplier * got.TargetKbps
         );
       }
-      if (req.MaxKbps != 0) {
+      // MaxKbps shares its storage with QPB, so it is only a bitrate outside
+      // the quality and constant-QP modes.
+      if (!quality_mode && !constant_qp_mode && req.MaxKbps != 0) {
         check(
           "mfx.MaxKbps(*BRCParamMultiplier)",
           requested_multiplier * req.MaxKbps,

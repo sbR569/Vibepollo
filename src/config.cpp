@@ -432,8 +432,10 @@ namespace config {
       cbr = 1,
       vbr = 2,
       cqp = 3,
+      la = 8,
       icq = 9,
       vcm = 10,
+      la_icq = 11,
       qvbr = 14
     };
 
@@ -444,8 +446,10 @@ namespace config {
       _CONVERT_(cbr);
       _CONVERT_(vbr);
       _CONVERT_(cqp);
+      _CONVERT_(la);
       _CONVERT_(icq);
       _CONVERT_(vcm);
+      _CONVERT_(la_icq);
       _CONVERT_(qvbr);
 #undef _CONVERT_
       return std::nullopt;

@@ -2447,6 +2447,11 @@ namespace platf::dxgi {
       }
       qsv_cfg.rate_control = config::video.qsv.qsv_rate_control;
       qsv_cfg.qvbr_quality = config::video.qsv.qsv_qvbr_quality;
+      // The global quantization parameter, which the constant-QP mode is the
+      // only rate control method to use.
+      if (config::video.qp > 0) {
+        qsv_cfg.constant_qp = config::video.qp;
+      }
       qsv_cfg.lookahead_depth = config::video.qsv.qsv_lookahead_depth;
       qsv_cfg.max_ltr_frames = config::video.qsv.qsv_ltr_frames;  // 0 = RFI off
       qsv_cfg.async_depth = config::video.qsv.qsv_async_depth;

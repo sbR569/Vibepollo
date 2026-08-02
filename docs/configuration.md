@@ -3391,7 +3391,7 @@ They appear in the Frame Limiter section of the settings UI.
             @endcode</td>
     </tr>
     <tr>
-        <td rowspan="7">Choices</td>
+        <td rowspan="9">Choices</td>
         <td>auto</td>
         <td>leave the oneVPL default alone</td>
     </tr>
@@ -3417,9 +3417,23 @@ They appear in the Frame Limiter section of the settings UI.
     </tr>
     <tr>
         <td>cqp</td>
-        <td>constant quantization parameter</td>
+        <td>constant quantization parameter, taken from the global [qp](#qp) setting</td>
+    </tr>
+    <tr>
+        <td>la</td>
+        <td>lookahead, see qsv_lookahead_depth</td>
+    </tr>
+    <tr>
+        <td>la_icq</td>
+        <td>lookahead with intelligent constant quality</td>
     </tr>
 </table>
+
+@note{Several of the settings below only apply to a subset of these modes, because oneVPL ignores
+them in the others. A field the runtime ignores is returned as zero, and the native encoder verifies
+every parameter it requested — so requesting an inapplicable one would fail the session rather than
+being harmless. Where that applies it is stated on the setting, and the encoder logs a warning and
+drops the value instead of asking for it.}
 
 ### qsv_qvbr_quality
 
@@ -3427,8 +3441,8 @@ They appear in the Frame Limiter section of the settings UI.
     <tr>
         <td>Description</td>
         <td colspan="2">
-            Target quality of the QVBR rate control mode, from 1 (best) to 51 (worst). Every other
-            rate control mode ignores it.
+            Target quality from 1 (best) to 51 (worst). Used by the qvbr, icq and la_icq rate
+            control modes; every other mode ignores it.
             @note{This option only applies to the native quicksync [encoder](#encoder)
             (not quicksync_legacy).}
         </td>
@@ -3457,8 +3471,10 @@ They appear in the Frame Limiter section of the settings UI.
     <tr>
         <td>Description</td>
         <td colspan="2">
-            Number of frames the encoder analyses ahead of the one it encodes. Improves quality at a
-            given bitrate and adds exactly that many frames of latency.
+            Number of frames the encoder analyses ahead of the one it encodes, from 10 to 100.
+            Improves quality at a given bitrate and adds exactly that many frames of latency.
+            @note{Only the la and la_icq rate control modes use this. With any other mode the value
+            is dropped with a warning in the log.}
             @note{This option only applies to the native quicksync [encoder](#encoder)
             (not quicksync_legacy).}
             @caution{Any value above 0 delays every packet. 0 disables lookahead.}
@@ -3493,8 +3509,8 @@ They appear in the Frame Limiter section of the settings UI.
             reference frame invalidation and recovers with key frames.
             @note{This option only applies to the native quicksync [encoder](#encoder)
             (not quicksync_legacy).}
-            @note{Mutually exclusive with the rolling intra refresh some clients request. When a
-            client asks for intra refresh, long-term references are switched off for that session.}
+            @note{Mutually exclusive with the rolling intra refresh some clients request. When both
+            apply, long-term references win and intra refresh is switched off for that session.}
         </td>
     </tr>
     <tr>
@@ -3554,7 +3570,9 @@ They appear in the Frame Limiter section of the settings UI.
             Caps a single encoded frame, so a sudden scene change cannot produce a packet that stalls
             the client for seconds. The value is a number of average frames at the negotiated bitrate
             and framerate, not a byte count: 2 allows a frame twice the size of an average one.
+            The oneVPL documentation recommends 5-10 for I-frames and 2-4 for P-frames.
             0 disables the cap.
+            @note{Applies to the vbr, qvbr and vcm rate control modes only.}
             @note{This option only applies to the native quicksync [encoder](#encoder)
             (not quicksync_legacy).}
         </td>
@@ -3585,6 +3603,7 @@ They appear in the Frame Limiter section of the settings UI.
         <td colspan="2">
             Upper bound in kbps for the average bitrate over a one second window. Limits bursts a
             fixed network path cannot carry. 0 disables it.
+            @note{Applies to the cbr, vbr, qvbr and la rate control modes only.}
             @note{This option only applies to the native quicksync [encoder](#encoder)
             (not quicksync_legacy).}
         </td>
