@@ -252,6 +252,15 @@ set(PLATFORM_TARGET_FILES
         "${CMAKE_SOURCE_DIR}/src/amf/amf_encoder.h"
         "${CMAKE_SOURCE_DIR}/src/amf/amf_d3d11.h"
         "${CMAKE_SOURCE_DIR}/src/amf/amf_d3d11.cpp"
+        # Native Intel QSV encoder (D3D11). oneVPL headers come from the MSYS2
+        # onevpl package and the vpl import library is already linked through
+        # FFMPEG_PLATFORM_LIBRARIES, so no extra dependency is required.
+        "${CMAKE_SOURCE_DIR}/src/qsv/qsv_config.h"
+        "${CMAKE_SOURCE_DIR}/src/qsv/qsv_encoded_frame.h"
+        "${CMAKE_SOURCE_DIR}/src/qsv/qsv_encoder.h"
+        "${CMAKE_SOURCE_DIR}/src/qsv/qsv_lifecycle.h"
+        "${CMAKE_SOURCE_DIR}/src/qsv/qsv_d3d11.h"
+        "${CMAKE_SOURCE_DIR}/src/qsv/qsv_d3d11.cpp"
         ${NVPREFS_FILES})
 
 set(OPENSSL_LIBRARIES
