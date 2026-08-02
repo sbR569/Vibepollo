@@ -418,6 +418,36 @@ namespace config {
       _CONVERT_(faster);
       _CONVERT_(veryfast);
 #undef _CONVERT_
+      // The web UI has always offered "slowest" for this field while the parser
+      // only accepted "veryslow", so the value silently fell back to unset.
+      if (preset == "slowest"sv) {
+        return veryslow;
+      }
+      return std::nullopt;
+    }
+
+    // MFX_RATECONTROL_* values, kept as literals so config.cpp does not have to
+    // include the oneVPL headers.
+    enum rate_control_e : int {
+      cbr = 1,
+      vbr = 2,
+      cqp = 3,
+      icq = 9,
+      vcm = 10,
+      qvbr = 14
+    };
+
+    ::std::optional<int> rate_control_from_view(const ::std::string_view &rate_control) {
+#define _CONVERT_(x) \
+  if (rate_control == #x##sv) \
+  return x
+      _CONVERT_(cbr);
+      _CONVERT_(vbr);
+      _CONVERT_(cqp);
+      _CONVERT_(icq);
+      _CONVERT_(vcm);
+      _CONVERT_(qvbr);
+#undef _CONVERT_
       return std::nullopt;
     }
 
@@ -855,6 +885,13 @@ namespace config {
       qsv::medium,  // preset
       qsv::_auto,  // cavlc
       false,  // slow_hevc
+      std::nullopt,  // rate_control (unset = oneVPL default)
+      std::nullopt,  // qvbr_quality
+      std::nullopt,  // lookahead_depth
+      0,  // ltr_frames (0 = reference frame invalidation off)
+      std::nullopt,  // async_depth
+      std::nullopt,  // max_frame_size_mode
+      std::nullopt,  // win_brc
     },  // qsv
 
     {
@@ -1766,6 +1803,13 @@ namespace config {
     int_f(vars, "qsv_preset", video.qsv.qsv_preset, qsv::preset_from_view);
     int_f(vars, "qsv_coder", video.qsv.qsv_cavlc, qsv::coder_from_view);
     bool_f(vars, "qsv_slow_hevc", video.qsv.qsv_slow_hevc);
+    int_f(vars, "qsv_rate_control", video.qsv.qsv_rate_control, qsv::rate_control_from_view);
+    int_f(vars, "qsv_qvbr_quality", video.qsv.qsv_qvbr_quality);
+    int_f(vars, "qsv_lookahead_depth", video.qsv.qsv_lookahead_depth);
+    int_between_f(vars, "qsv_ltr_frames", video.qsv.qsv_ltr_frames, {0, 4});
+    int_f(vars, "qsv_async_depth", video.qsv.qsv_async_depth);
+    int_f(vars, "qsv_max_frame_size_mode", video.qsv.qsv_max_frame_size_mode);
+    int_f(vars, "qsv_win_brc", video.qsv.qsv_win_brc);
 
     std::string quality;
     string_f(vars, "amd_quality", quality);
@@ -2633,6 +2677,13 @@ namespace config {
         "qsv_preset",
         "qsv_coder",
         "qsv_slow_hevc",
+        "qsv_rate_control",
+        "qsv_qvbr_quality",
+        "qsv_lookahead_depth",
+        "qsv_ltr_frames",
+        "qsv_async_depth",
+        "qsv_max_frame_size_mode",
+        "qsv_win_brc",
         "amd_usage",
         "amd_rc",
         "amd_qvbr_quality_level",

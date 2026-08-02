@@ -2445,6 +2445,22 @@ namespace platf::dxgi {
       if (client_config.videoFormat == 0 && config::video.qsv.qsv_cavlc) {
         qsv_cfg.cavlc = *config::video.qsv.qsv_cavlc;
       }
+      qsv_cfg.rate_control = config::video.qsv.qsv_rate_control;
+      qsv_cfg.qvbr_quality = config::video.qsv.qsv_qvbr_quality;
+      qsv_cfg.lookahead_depth = config::video.qsv.qsv_lookahead_depth;
+      qsv_cfg.max_ltr_frames = config::video.qsv.qsv_ltr_frames;  // 0 = RFI off
+      qsv_cfg.async_depth = config::video.qsv.qsv_async_depth;
+      qsv_cfg.win_brc_max_avg_kbps = config::video.qsv.qsv_win_brc;
+
+      // The frame size cap is configured in whole average frames, because a
+      // byte count only means something relative to bitrate and framerate.
+      if (const auto frames = config::video.qsv.qsv_max_frame_size_mode.value_or(0); frames > 0) {
+        const int framerate = client_config.framerate > 0 ? client_config.framerate : 60;
+        const auto average_frame_bytes = static_cast<uint64_t>(std::max(1, client_config.bitrate)) * 1000ull /
+                                         8ull / static_cast<uint64_t>(framerate);
+        const auto capped = average_frame_bytes * static_cast<uint64_t>(std::clamp(frames, 1, 10));
+        qsv_cfg.max_frame_size = static_cast<uint32_t>(std::min<uint64_t>(capped, UINT32_MAX));
+      }
       // Xbox clients request rolling intra refresh because they cannot always
       // recover by asking for a keyframe.
       qsv_cfg.intra_refresh_requested = client_config.enableIntraRefresh == 1;

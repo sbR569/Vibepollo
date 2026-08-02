@@ -89,6 +89,15 @@ namespace config {
       std::optional<int> qsv_preset;
       std::optional<int> qsv_cavlc;
       bool qsv_slow_hevc;
+      // Native QSV encoder (quicksync) tuning knobs. nullopt means "leave the
+      // oneVPL default alone", which is distinct from an explicit value.
+      std::optional<int> qsv_rate_control;
+      std::optional<int> qsv_qvbr_quality;  // 1-51, only with QVBR
+      std::optional<int> qsv_lookahead_depth;  // 0 = disabled
+      int qsv_ltr_frames;  // Long-term references for RFI (0 = off)
+      std::optional<int> qsv_async_depth;
+      std::optional<int> qsv_max_frame_size_mode;
+      std::optional<int> qsv_win_brc;  // Sliding-window kbps cap (0 = off)
     } qsv;
 
     struct {
