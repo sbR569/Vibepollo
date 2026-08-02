@@ -474,6 +474,20 @@ jobs:
             -o build/native-amf-lifecycle-test.exe
           ./build/native-amf-lifecycle-test.exe
 
+      - name: Test native QSV lifecycle behavior
+        shell: msys2 {0}
+        run: |
+          set -euo pipefail
+          c++ \
+            -std=gnu++23 \
+            -O2 \
+            -pthread \
+            -DSUNSHINE_QSV_LIFECYCLE_STANDALONE \
+            -I. \
+            tests/unit/platform/windows/test_native_qsv_review.cpp \
+            -o build/native-qsv-lifecycle-test.exe
+          ./build/native-qsv-lifecycle-test.exe
+
       - name: Install cv2pdb
         if: startsWith(github.ref, 'refs/tags/') || inputs.publish_symbols || inputs.upload_symbols_artifact
         shell: pwsh
