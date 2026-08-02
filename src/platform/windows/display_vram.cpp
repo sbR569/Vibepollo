@@ -38,6 +38,7 @@ extern "C" {
 #include "src/nvenc/nvenc_d3d11_native.h"
 #include "src/nvenc/nvenc_d3d11_on_cuda.h"
 #include "src/nvenc/nvenc_utils.h"
+#include "src/qsv/qsv_d3d11.h"
 #include "src/video.h"
 #include "utf_utils.h"
 
@@ -2382,6 +2383,113 @@ namespace platf::dxgi {
     bool registered_active_encoder = false;
   };
 
+  class d3d_qsv_encode_device_t: public qsv_encode_device_t {
+  public:
+    bool prepare_device(std::shared_ptr<platf::display_t> display, adapter_t::pointer adapter_p, pix_fmt_e pix_fmt) {
+      if (!adapter_p || !base.prepare_display_lease(std::move(display))) {
+        return false;
+      }
+      adapter_p->AddRef();
+      initialization_adapter.reset(adapter_p);
+      buffer_format = pix_fmt;
+      return true;
+    }
+
+    bool initialize_hardware_device() override {
+      if (qsv_d3d) {
+        return true;
+      }
+      if (!initialization_adapter || base.init(nullptr, initialization_adapter.get(), buffer_format)) {
+        return false;
+      }
+
+      // Async encoder teardown may destroy D3D resources on a different thread.
+      multithread_t mt;
+      auto status = base.device->QueryInterface(IID_ID3D11Multithread, (void **) &mt);
+      if (SUCCEEDED(status)) {
+        mt->SetMultithreadProtected(TRUE);
+      } else {
+        BOOST_LOG(warning) << "Failed to query ID3D11Multithread interface from device [0x"sv << util::hex(status).to_string_view() << ']';
+      }
+
+      qsv_d3d = ::qsv::create_qsv_d3d11(base.device.get());
+      if (!qsv_d3d) {
+        return false;
+      }
+
+      base.enable_dynamic_output_textures();
+      qsv = qsv_d3d.get();
+      initialization_adapter.reset();
+      return true;
+    }
+
+    std::shared_ptr<platf::display_t> release_display_lease_for_initialization() override {
+      return base.release_display_lease_for_initialization();
+    }
+
+    void restore_display_lease_after_initialization(std::shared_ptr<platf::display_t> display) override {
+      base.restore_display_lease_after_initialization(
+        std::dynamic_pointer_cast<display_base_t>(std::move(display))
+      );
+    }
+
+    bool init_encoder(const ::video::config_t &client_config, const ::video::sunshine_colorspace_t &colorspace) override {
+      if (!qsv_d3d) {
+        return false;
+      }
+
+      ::qsv::qsv_config qsv_cfg;
+      // qsv_preset is already stored as a oneVPL TargetUsage (1 = quality,
+      // 7 = speed); lifecycle::target_usage_from_preset clamps it.
+      qsv_cfg.target_usage = config::video.qsv.qsv_preset.value_or(4);
+      if (client_config.videoFormat == 0 && config::video.qsv.qsv_cavlc) {
+        qsv_cfg.cavlc = *config::video.qsv.qsv_cavlc;
+      }
+      // Xbox clients request rolling intra refresh because they cannot always
+      // recover by asking for a keyframe.
+      qsv_cfg.intra_refresh_requested = client_config.enableIntraRefresh == 1;
+
+      BOOST_LOG(info) << "QSV: creating native encoder session " << client_config.width << 'x' << client_config.height
+                      << '@' << client_config.framerate << " codec=" << client_config.videoFormat
+                      << " bitrate=" << client_config.bitrate << "kbps";
+
+      return qsv_d3d->create_encoder(qsv_cfg, client_config, colorspace, buffer_format);
+    }
+
+    bool finish_encoder_initialization(const ::video::config_t &client_config, const ::video::sunshine_colorspace_t &colorspace) override {
+      base.apply_colorspace(colorspace, client_config.rtx_hdr_active);
+      // The visible size, not the surface size: oneVPL input surfaces are
+      // aligned up, and the converter must keep writing the top-left rectangle
+      // the encoder crops to.
+      return base.init_output(
+               static_cast<ID3D11Texture2D *>(qsv_d3d->get_input_texture()),
+               client_config.width,
+               client_config.height,
+               colorspace
+             ) == 0;
+    }
+
+    int convert(platf::img_t &img_base) override {
+      auto *render_target = qsv_d3d->acquire_input_texture_for_render();
+      if (!render_target || base.set_output_texture(render_target) != 0) {
+        qsv_d3d->cancel_input_texture_for_render();
+        return -1;
+      }
+
+      const auto result = base.convert(img_base);
+      if (result != 0) {
+        qsv_d3d->cancel_input_texture_for_render();
+      }
+      return result;
+    }
+
+  private:
+    d3d_base_encode_device base;
+    std::unique_ptr<::qsv::qsv_d3d11> qsv_d3d;
+    adapter_t initialization_adapter;
+    platf::pix_fmt_e buffer_format = platf::pix_fmt_e::unknown;
+  };
+
   bool set_cursor_texture(device_t::pointer device, gpu_cursor_t &cursor, util::buffer_t<std::uint8_t> &&cursor_img, DXGI_OUTDUPL_POINTER_SHAPE_INFO &shape_info) {
     // This cursor image may not be used
     if (cursor_img.size() == 0) {
@@ -3184,6 +3292,16 @@ namespace platf::dxgi {
     auto device = std::make_unique<d3d_amf_encode_device_t>();
     // This path must remain free of driver calls. The video-layer watchdog owns
     // D3D11CreateDevice and every subsequent AMF initialization/destruction call.
+    if (!device->prepare_device(shared_from_this(), adapter.get(), pix_fmt)) {
+      return nullptr;
+    }
+    return device;
+  }
+
+  std::unique_ptr<qsv_encode_device_t> display_vram_t::make_qsv_encode_device(pix_fmt_e pix_fmt) {
+    auto device = std::make_unique<d3d_qsv_encode_device_t>();
+    // This path must remain free of driver calls. The video-layer watchdog owns
+    // D3D11CreateDevice and every subsequent oneVPL initialization call.
     if (!device->prepare_device(shared_from_this(), adapter.get(), pix_fmt)) {
       return nullptr;
     }

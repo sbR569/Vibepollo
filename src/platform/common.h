@@ -52,6 +52,10 @@ namespace amf {
   class amf_encoder;
 }
 
+namespace qsv {
+  class qsv_encoder;
+}
+
 namespace platf {
   class display_t;
 
@@ -492,6 +496,35 @@ namespace platf {
     amf::amf_encoder *amf = nullptr;
   };
 
+  struct qsv_encode_device_t: encode_device_t {
+    // Native backends prepare only non-driver state on the capture thread.
+    // D3D/oneVPL construction is invoked by the bounded initialization worker.
+    virtual bool initialize_hardware_device() {
+      return true;
+    }
+
+    virtual bool init_encoder(const video::config_t &client_config, const video::sunshine_colorspace_t &colorspace) = 0;
+
+    virtual bool finish_encoder_initialization(const video::config_t &client_config, const video::sunshine_colorspace_t &colorspace) {
+      (void) client_config;
+      (void) colorspace;
+      return true;
+    }
+
+    // Native QSV initialization is watchdog-bounded. A timed-out worker must not
+    // retain the capture display generation forever; Windows detaches this lease
+    // while Init runs and restores it only after successful ownership transfer.
+    virtual std::shared_ptr<display_t> release_display_lease_for_initialization() {
+      return {};
+    }
+
+    virtual void restore_display_lease_after_initialization(std::shared_ptr<display_t> display) {
+      (void) display;
+    }
+
+    qsv::qsv_encoder *qsv = nullptr;
+  };
+
   enum class capture_e : int {
     ok,  ///< Success
     reinit,  ///< Need to reinitialize
@@ -566,6 +599,11 @@ namespace platf {
     }
 
     virtual std::unique_ptr<amf_encode_device_t> make_amf_encode_device(pix_fmt_e pix_fmt) {
+      return nullptr;
+    }
+
+    virtual std::unique_ptr<qsv_encode_device_t> make_qsv_encode_device(pix_fmt_e pix_fmt) {
+      (void) pix_fmt;
       return nullptr;
     }
 
