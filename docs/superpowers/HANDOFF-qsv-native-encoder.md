@@ -1,7 +1,8 @@
 # Handoff: Nativer Intel-QSV-Encoder (oneVPL) — Meilenstein 1
 
 Stand: 2026-08-02. Branch `feat/qsv-native-encoder`. Tasks 1–13 abgeschlossen,
-Task 14 nur zur Hälfte: die Doku steht, die Hardware-Matrix nicht.
+Task 14 nur zur Hälfte: die Doku steht, die Hardware-Matrix nicht. Danach lief
+ein Review über den gesamten Meilenstein; seine Befunde sind eingearbeitet.
 
 Dieses Dokument ist dafür gedacht, die Arbeit in einer frischen Claude-Sitzung
 fortzusetzen. Es enthält alles, was nicht schon aus dem Code oder der Git-Historie
@@ -40,6 +41,10 @@ frischen Clone verloren. Die wesentlichen Inhalte stehen deshalb hier.
 Alle Commits auf `feat/qsv-native-encoder`, neueste zuerst:
 
 ```
+ab5c3d7f fix(qsv): scale the bitstream buffer floor with the frame size
+72535a3a fix(qsv): request only the rate-control fields the selected method honours
+c7b020bd fix(web): offer the legacy QSV encoder in the encoder dropdown
+e3107431 docs(qsv): record tasks 10 to 14 in the handoff
 a4f14237 docs(qsv): document the native encoder settings and legacy rollback
 2a07d796 feat(qsv): expose native encoder settings in the web UI
 e475286a feat(qsv): add native encoder settings and fix the slowest preset alias
@@ -79,6 +84,7 @@ ac481169 feat(qsv): add status classification and bounded submit retry
 | 12 | Config-Schlüssel | ✅ |
 | 13 | Web-UI, Lokalisierung, Frontend-Test | ✅ |
 | 14 | Doku ✅, Hardware-Matrix ⬜ | ⬛ **offen** |
+| — | Review über den gesamten Meilenstein | ✅ (3 Fix-Commits) |
 
 Dateibestand: rund 3.400 Zeilen (`src/qsv/` ≈ 2.900, Standalone-Test 318).
 
@@ -107,6 +113,38 @@ Dateibestand: rund 3.400 Zeilen (`src/qsv/` ≈ 2.900, Standalone-Test 318).
 - **HDR** hängt an `mfxEncodeCtrl` (IDR-Frames plus der erste Frame nach einer
   Änderung), nicht an `mfxVideoParam` — so braucht ein Live-Wechsel kein Reset.
   Nur HEVC und AV1; für H.264 liefert `set_hdr_metadata` `false`.
+
+**Was das Review gefunden hat** (alles gefixt, `c7b020bd`, `72535a3a`, `ab5c3d7f`):
+
+Vier Befunde derselben Form — der Read-back prüft jedes angeforderte Feld, und
+oneVPL gibt null zurück für ein Feld, das der gewählte Rate-Control-Modus
+ignoriert. **Ein Feld, das die Runtime ignorieren darf, darf gar nicht erst
+angefordert werden.** Das ist dieselbe Fehlerklasse wie `RecoveryPointSEI` in
+Task 7 und wird in diesem Projekt zuverlässig wiederkehren.
+
+| Befund | Beleg |
+|---|---|
+| `TargetKbps`, `QPP` und `ICQQuality` liegen in **einer Union** — ICQ bekam die Bitrate als Qualitätsfaktor (gültig 1–51) | `mfxstructures.h:925-938` |
+| `CO3.LowDelayBRC` für alle Modi außer CQP gesetzt, dokumentiert nur für VBR/QVBR/VCM | `:1938-1941` |
+| `CO2.MaxFrameSize`/`CO3.MaxFrameSizeI/P` bedingungslos gesetzt, dokumentiert nur VBR-basiert | `:1583` |
+| `CO3.WinBRCMaxAvgKbps` bedingungslos gesetzt | `:1777-1780` |
+
+Dazu: `LookAheadDepth` war wirkungslos (greift nur in LA-Modi, keiner war
+wählbar — LA und LA-ICQ sind jetzt angeboten); `quicksync_legacy` fehlte im
+Encoder-Dropdown, obwohl es nie automatisch geprobt wird; der Bitstream-Puffer
+fiel auf feste 2 MiB zurück, wenn die Runtime `BufferSizeInKB = 0` meldet, was
+bei CQP/ICQ vorkommt — ein 4K-IDR hätte `MFX_ERR_NOT_ENOUGH_BUFFER` und damit
+fail-closed ausgelöst.
+
+**Eine Doku-Korrektur mit Substanz:** Intra-Refresh und LTR schließen sich aus,
+aber `resolve_intra_refresh` behält die **LTR** und wirft Intra-Refresh weg. Text
+und `configuration.md` behaupteten das Gegenteil. Der native AMD-Encoder löst
+denselben Konflikt umgekehrt — das ist Absicht, nicht Inkonsistenz.
+
+Geprüft und in Ordnung befunden: 4:4:4-Pfad (`display_vram` bildet `ayuv`/`y410`
+auf dieselben DXGI-Formate ab, die der Encoder allokiert), Slot-Freigabe-
+Reihenfolge, Pump- und Teardown-Locking, der Duplikat-Wiederholungspfad,
+Drain-Buchführung.
 
 ---
 
@@ -214,10 +252,15 @@ wäre, `mfxExtVideoSignalInfo` auch für AV1 anzuhängen und bei einem ablehnend
 `Query` auf einen Parametersatz ohne den Puffer zurückzufallen — eine Probe, kein
 sicherer Weg. Bewusst nicht geraten.
 
-**Für Task 11:** Die 4:4:4-`platf::pix_fmt_e`-Werte (`ayuv`/`y410`) sind
-inzwischen belegt — `build_video_param` verwendet sie und übersetzt sauber, das
-Enum kennt sie also. Was noch offen ist: ob `YUV444_SUPPORT` auf dem tatsächlich
-gewählten Adapter greift.
+**4:4:4 ist code-seitig durchgängig:** `build_video_param` übersetzt `ayuv`/`y410`
+in `MFX_FOURCC_AYUV`/`MFX_FOURCC_Y410`, und `d3d_base_encode_device::init`
+(`display_vram.cpp:1445-1455`) bildet dieselben `pix_fmt_e`-Werte auf dieselben
+DXGI-Formate ab. Offen bleibt nur, ob der tatsächliche Adapter es kann.
+
+**Weiterhin zurückgestellt** (bewusst, keine Blocker): der Runtime-Gate-Critical-
+Section ist wirkungslos; `last_error_string` hat keinen Accessor; `set_bitrate`
+überspringt einen Wechsel, statt auf die Pipeline zu warten, wenn nach vier
+Frame-Perioden noch Output unterwegs ist.
 
 **Für die Hardware-Verifikation (Task 14):**
 - Die Arc B580 steht auf einem **anderen Rechner** als dieser Checkout. Tasks 1–13
@@ -293,9 +336,14 @@ Bewährt hat sich:
 ## 8. Nächster Schritt
 
 **Task 14, Schritt 2 — die Hardware-Matrix auf der Arc/Xe2-Karte.** Der Code ist
-vollständig: `encoder = quicksync` wählt den nativen Encoder, `quicksync_legacy`
-ist der ausdrückliche Rollback. Nichts davon lief bisher auf Intel-Hardware —
-kein einziger Frame. Die Matrix steht in Task 14 des Plans.
+vollständig und reviewt: `encoder = quicksync` wählt den nativen Encoder,
+`quicksync_legacy` ist der ausdrückliche Rollback. Nichts davon lief bisher auf
+Intel-Hardware — kein einziger Frame. Die Matrix steht in Task 14 des Plans.
+
+Reihenfolge, die den ersten Lauf am schnellsten aussagekräftig macht: erst
+H.264 SDR mit **Standardeinstellungen** (Rate Control auf `auto`, alle neuen
+Knöpfe unangetastet) — das ist der Pfad, den das Review als einzigen als sauber
+bestätigt hat. Erst wenn der steht, die Rate-Control-Modi einzeln durchgehen.
 
 Was beim ersten Lauf zuerst zu prüfen ist, weil es hier nicht verifizierbar war:
 
