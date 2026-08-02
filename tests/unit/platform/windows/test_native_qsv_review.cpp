@@ -142,6 +142,38 @@ namespace {
            slot.frame_index == 0;
   }
 
+  bool quarantine_is_permanent_for_the_host_lifetime() {
+    using namespace qsv::lifecycle;
+    native_runtime_gate_t gate;
+    const bool first = gate.try_begin_initialization();
+    gate.end_initialization();
+    gate.quarantine();
+    // Once quarantined the gate never admits another initialization, no matter
+    // how many sessions come and go.
+    return first && gate.is_quarantined() && !gate.try_begin_initialization() &&
+           !gate.try_begin_initialization();
+  }
+
+  bool rebuilds_are_bounded_and_reset_on_success() {
+    using namespace qsv::lifecycle;
+    rebuild_budget_t budget;
+    int consumed = 0;
+    while (budget.consume()) {
+      ++consumed;
+    }
+    const bool exhausted = consumed == maximum_rebuild_attempts;
+    budget.reset();
+    return exhausted && maximum_rebuild_attempts == 3 && budget.consume();
+  }
+
+  bool a_quarantining_status_never_reaches_the_rebuild_budget() {
+    using namespace qsv::lifecycle;
+    // Rebuild and quarantine are distinct outcomes. An unrecoverable status must
+    // not silently burn a rebuild attempt and then look recoverable.
+    return classify_submit_status(MFX_ERR_UNDEFINED_BEHAVIOR) != submit_disposition_e::rebuild &&
+           classify_submit_status(MFX_ERR_GPU_HANG) != submit_disposition_e::quarantine;
+  }
+
 }  // namespace
 
 #ifdef SUNSHINE_QSV_LIFECYCLE_STANDALONE
@@ -155,7 +187,10 @@ int main() {
              a_cancelling_waiter_aborts_the_retry_loop() &&
              a_stale_release_cannot_recycle_the_next_occupant() &&
              an_accepted_surface_is_owned_until_released() &&
-             a_synchronous_release_during_submit_frees_the_slot_immediately() ?
+             a_synchronous_release_during_submit_frees_the_slot_immediately() &&
+             quarantine_is_permanent_for_the_host_lifetime() &&
+             rebuilds_are_bounded_and_reset_on_success() &&
+             a_quarantining_status_never_reaches_the_rebuild_budget() ?
            0 :
            1;
 }
@@ -196,6 +231,18 @@ TEST(SunshineNativeQsvReview, AcceptedSurfaceOwnedUntilReleased) {
 
 TEST(SunshineNativeQsvReview, SynchronousReleaseFreesSlotImmediately) {
   EXPECT_TRUE(a_synchronous_release_during_submit_frees_the_slot_immediately());
+}
+
+TEST(SunshineNativeQsvReview, QuarantineIsPermanent) {
+  EXPECT_TRUE(quarantine_is_permanent_for_the_host_lifetime());
+}
+
+TEST(SunshineNativeQsvReview, RebuildsAreBounded) {
+  EXPECT_TRUE(rebuilds_are_bounded_and_reset_on_success());
+}
+
+TEST(SunshineNativeQsvReview, QuarantineStatusBypassesRebuildBudget) {
+  EXPECT_TRUE(a_quarantining_status_never_reaches_the_rebuild_budget());
 }
 
 #endif

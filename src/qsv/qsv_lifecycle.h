@@ -9,6 +9,7 @@
  */
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <vpl/mfxdefs.h>
 
@@ -133,5 +134,59 @@ namespace qsv::lifecycle {
     slot.frame_index = 0;
     return true;
   }
+
+  inline constexpr int maximum_rebuild_attempts = 3;
+
+  /**
+   * @brief Admits native QSV initialization and permanently closes on quarantine.
+   *
+   * A wedged driver must cost the host its native QSV path, not its liveness.
+   * Once quarantined the gate stays closed until the process restarts.
+   */
+  class native_runtime_gate_t {
+  public:
+    bool try_begin_initialization() noexcept {
+      if (quarantined.load(std::memory_order_acquire)) {
+        return false;
+      }
+      bool expected = false;
+      return initializing.compare_exchange_strong(expected, true, std::memory_order_acq_rel);
+    }
+
+    void end_initialization() noexcept {
+      initializing.store(false, std::memory_order_release);
+    }
+
+    void quarantine() noexcept {
+      quarantined.store(true, std::memory_order_release);
+    }
+
+    bool is_quarantined() const noexcept {
+      return quarantined.load(std::memory_order_acquire);
+    }
+
+  private:
+    std::atomic<bool> initializing {false};
+    std::atomic<bool> quarantined {false};
+  };
+
+  /**
+   * @brief Bounded budget for rebuilding the same native session after a fault.
+   */
+  struct rebuild_budget_t {
+    int attempts = 0;
+
+    bool consume() noexcept {
+      if (attempts >= maximum_rebuild_attempts) {
+        return false;
+      }
+      ++attempts;
+      return true;
+    }
+
+    void reset() noexcept {
+      attempts = 0;
+    }
+  };
 
 }  // namespace qsv::lifecycle
