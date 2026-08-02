@@ -2182,7 +2182,13 @@ namespace qsv {
   bool qsv_d3d11::allocate_output_tasks(const mfxVideoParam &actual) {
     const auto multiplier = std::max<mfxU32>(1, actual.mfx.BRCParamMultiplier);
     std::size_t buffer_bytes = static_cast<std::size_t>(actual.mfx.BufferSizeInKB) * multiplier * 1000u;
-    buffer_bytes = std::max(buffer_bytes, MINIMUM_BITSTREAM_BYTES);
+    // BufferSizeInKB is only meaningful for the bitrate-driven methods; the
+    // constant-QP and constant-quality ones can leave it at zero, and an IDR
+    // that outgrows its buffer answers MFX_ERR_NOT_ENOUGH_BUFFER, which fails
+    // the session closed. The floor therefore scales with the frame.
+    const auto frame_floor = static_cast<std::size_t>(std::max(1, encode_width)) *
+                             static_cast<std::size_t>(std::max(1, encode_height)) / 2u;
+    buffer_bytes = std::max({buffer_bytes, MINIMUM_BITSTREAM_BYTES, frame_floor});
 
     // One buffer per pipelined operation plus two, so a submission is never
     // blocked purely because the pump has not retired the oldest sync point.
