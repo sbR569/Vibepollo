@@ -103,6 +103,45 @@ namespace {
     return result == MFX_WRN_DEVICE_BUSY && submit_count == 1;
   }
 
+  bool a_stale_release_cannot_recycle_the_next_occupant() {
+    using namespace qsv::lifecycle;
+    input_surface_state_t slot {};
+
+    const auto first_generation = reserve_slot(slot);
+    on_input_accepted(slot, 41);
+    // The driver releases the first wrapper only after the slot was reserved again.
+    const auto second_generation = reserve_slot(slot);
+    const bool stale_ignored = !on_surface_released(slot, first_generation);
+    const bool current_accepted = on_surface_released(slot, second_generation);
+
+    return first_generation != second_generation && stale_ignored && current_accepted &&
+           slot.state == input_surface_state_e::free;
+  }
+
+  bool an_accepted_surface_is_owned_until_released() {
+    using namespace qsv::lifecycle;
+    input_surface_state_t slot {};
+    const auto generation = reserve_slot(slot);
+    const bool reserved = slot.state == input_surface_state_e::reserved;
+    on_input_accepted(slot, 7);
+    const bool owned = slot.state == input_surface_state_e::owned_by_encoder && slot.frame_index == 7;
+    on_surface_released(slot, generation);
+    return reserved && owned && slot.state == input_surface_state_e::free && slot.frame_index == 0;
+  }
+
+  bool a_synchronous_release_during_submit_frees_the_slot_immediately() {
+    using namespace qsv::lifecycle;
+    // Some drivers invoke the release callback from inside the submit call,
+    // before on_input_accepted runs. The slot must end up free, not owned.
+    input_surface_state_t slot {};
+    const auto generation = reserve_slot(slot);
+    on_surface_released(slot, generation);
+    const bool freed_early = slot.state == input_surface_state_e::free;
+    const bool reusable = on_input_accepted(slot, 12);
+    return freed_early && reusable && slot.state == input_surface_state_e::free &&
+           slot.frame_index == 0;
+  }
+
 }  // namespace
 
 #ifdef SUNSHINE_QSV_LIFECYCLE_STANDALONE
@@ -113,7 +152,10 @@ int main() {
              corrected_parameters_fail_closed() &&
              backpressure_retries_the_same_submission_until_accepted() &&
              exhausted_backpressure_stops_at_the_bound() &&
-             a_cancelling_waiter_aborts_the_retry_loop() ?
+             a_cancelling_waiter_aborts_the_retry_loop() &&
+             a_stale_release_cannot_recycle_the_next_occupant() &&
+             an_accepted_surface_is_owned_until_released() &&
+             a_synchronous_release_during_submit_frees_the_slot_immediately() ?
            0 :
            1;
 }
@@ -142,6 +184,18 @@ TEST(SunshineNativeQsvReview, ExhaustedBackpressureStopsAtBound) {
 
 TEST(SunshineNativeQsvReview, CancellingWaiterAbortsRetry) {
   EXPECT_TRUE(a_cancelling_waiter_aborts_the_retry_loop());
+}
+
+TEST(SunshineNativeQsvReview, StaleReleaseCannotRecycleNextOccupant) {
+  EXPECT_TRUE(a_stale_release_cannot_recycle_the_next_occupant());
+}
+
+TEST(SunshineNativeQsvReview, AcceptedSurfaceOwnedUntilReleased) {
+  EXPECT_TRUE(an_accepted_surface_is_owned_until_released());
+}
+
+TEST(SunshineNativeQsvReview, SynchronousReleaseFreesSlotImmediately) {
+  EXPECT_TRUE(a_synchronous_release_during_submit_frees_the_slot_immediately());
 }
 
 #endif

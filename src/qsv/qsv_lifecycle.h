@@ -9,6 +9,7 @@
  */
 #pragma once
 
+#include <cstdint>
 #include <vpl/mfxdefs.h>
 
 namespace qsv::lifecycle {
@@ -77,6 +78,60 @@ namespace qsv::lifecycle {
       status = submit();
     }
     return status;
+  }
+
+  /**
+   * @brief Ownership state of one input surface slot.
+   */
+  enum class input_surface_state_e {
+    free,
+    reserved,
+    owned_by_encoder
+  };
+
+  struct input_surface_state_t {
+    input_surface_state_e state = input_surface_state_e::free;
+    std::uint64_t frame_index = 0;
+    std::uint64_t generation = 0;
+  };
+
+  /**
+   * @brief Reserve a slot for the next submission.
+   * @return The generation this reservation is stamped with.
+   */
+  inline std::uint64_t reserve_slot(input_surface_state_t &slot) noexcept {
+    ++slot.generation;
+    slot.state = input_surface_state_e::reserved;
+    slot.frame_index = 0;
+    return slot.generation;
+  }
+
+  /**
+   * @brief Record that the encoder accepted the reserved surface.
+   * @return true when the slot is already free again, i.e. the driver released
+   *         it synchronously from inside the submit call.
+   */
+  inline bool on_input_accepted(input_surface_state_t &slot, std::uint64_t frame_index) noexcept {
+    if (slot.state == input_surface_state_e::free) {
+      return true;
+    }
+    slot.state = input_surface_state_e::owned_by_encoder;
+    slot.frame_index = frame_index;
+    return false;
+  }
+
+  /**
+   * @brief Release a slot on behalf of a specific reservation generation.
+   * @return false when the release belongs to a superseded reservation and was
+   *         therefore ignored.
+   */
+  inline bool on_surface_released(input_surface_state_t &slot, std::uint64_t generation) noexcept {
+    if (generation != slot.generation) {
+      return false;
+    }
+    slot.state = input_surface_state_e::free;
+    slot.frame_index = 0;
+    return true;
   }
 
 }  // namespace qsv::lifecycle
