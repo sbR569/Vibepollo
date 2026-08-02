@@ -203,6 +203,25 @@ namespace {
            !with_ltr.enabled && !not_requested.enabled;
   }
 
+  bool an_exhausted_rebuild_budget_becomes_fatal_rather_than_looping() {
+    using namespace qsv::lifecycle;
+    rebuild_budget_t budget;
+    int rebuilds = 0;
+    // Simulate repeated device faults on the encode loop.
+    for (int frame = 0; frame < 10; ++frame) {
+      if (classify_submit_status(MFX_ERR_GPU_HANG) != submit_disposition_e::rebuild) {
+        return false;
+      }
+      if (budget.consume()) {
+        ++rebuilds;
+        continue;
+      }
+      // Budget exhausted: the loop must stop rebuilding and report fatal.
+      return rebuilds == maximum_rebuild_attempts && frame == maximum_rebuild_attempts;
+    }
+    return false;
+  }
+
 }  // namespace
 
 #ifdef SUNSHINE_QSV_LIFECYCLE_STANDALONE
@@ -222,7 +241,8 @@ int main() {
              a_quarantining_status_never_reaches_the_rebuild_budget() &&
              native_selection_never_routes_to_legacy() &&
              preset_maps_onto_the_target_usage_range() &&
-             user_controlled_ltr_disables_intra_refresh() ?
+             user_controlled_ltr_disables_intra_refresh() &&
+             an_exhausted_rebuild_budget_becomes_fatal_rather_than_looping() ?
            0 :
            1;
 }
@@ -287,6 +307,10 @@ TEST(SunshineNativeQsvReview, PresetMapsOntoTargetUsage) {
 
 TEST(SunshineNativeQsvReview, UserLtrDisablesIntraRefresh) {
   EXPECT_TRUE(user_controlled_ltr_disables_intra_refresh());
+}
+
+TEST(SunshineNativeQsvReview, ExhaustedRebuildBudgetBecomesFatal) {
+  EXPECT_TRUE(an_exhausted_rebuild_budget_becomes_fatal_rather_than_looping());
 }
 
 #endif

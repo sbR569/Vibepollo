@@ -149,6 +149,54 @@ namespace qsv {
       }
     }
 
+    /**
+     * @brief Map a oneVPL FourCC onto the DXGI format of the backing texture.
+     * @return DXGI_FORMAT_UNKNOWN when the format cannot live in a D3D11 texture.
+     */
+    constexpr DXGI_FORMAT dxgi_format_from_fourcc(mfxU32 fourcc) {
+      switch (fourcc) {
+        case MFX_FOURCC_NV12:
+          return DXGI_FORMAT_NV12;
+        case MFX_FOURCC_P010:
+          return DXGI_FORMAT_P010;
+        case MFX_FOURCC_AYUV:
+          return DXGI_FORMAT_AYUV;
+        case MFX_FOURCC_Y410:
+          return DXGI_FORMAT_Y410;
+        case MFX_FOURCC_RGB4:
+          return DXGI_FORMAT_B8G8R8A8_UNORM;
+        default:
+          // MFX_FOURCC_P8 deliberately lands here: the runtime expects a linear
+          // ID3D11Buffer for it, not a texture, and none of the features this
+          // encoder enables asks for one.
+          return DXGI_FORMAT_UNKNOWN;
+      }
+    }
+
+    /// Attempts of one EncodeFrameAsync call while the driver reports backpressure.
+    constexpr int MAX_SUBMIT_ATTEMPTS = 100;
+    /// Null-surface submissions accepted before a drain is treated as stuck.
+    constexpr int MAX_DRAIN_SUBMISSIONS = 64;
+    /// Blocking budget of a single MFXVideoCORE_SyncOperation call.
+    constexpr mfxU32 SYNC_OPERATION_TIMEOUT_MS = 100;
+    /// Consecutive sync timeouts tolerated before the session is declared dead.
+    constexpr int MAX_CONSECUTIVE_SYNC_TIMEOUTS = 10;
+    /// Consecutive empty bitstreams tolerated before the session is declared dead.
+    constexpr int MAX_CONSECUTIVE_EMPTY_OUTPUTS = 8;
+    /// Floor for the bitstream buffer when the runtime reports an implausible size.
+    constexpr std::size_t MINIMUM_BITSTREAM_BYTES = 2u * 1024u * 1024u;
+
+    /**
+     * @brief How long a submitter may wait for the pipeline to free capacity.
+     *
+     * One frame period: waiting longer trades a dropped frame for added latency
+     * on every following frame, which is the worse deal for a game stream.
+     */
+    std::chrono::milliseconds driver_wait_budget(int framerate) {
+      const int fps = framerate > 0 ? framerate : 60;
+      return std::chrono::milliseconds(std::clamp(1000 / fps, 1, 33));
+    }
+
     const char *codec_name_from_video_format(int video_format) {
       switch (video_format) {
         case 1:
@@ -245,6 +293,164 @@ namespace qsv {
   lifecycle::native_runtime_gate_t &runtime_gate() {
     static lifecycle::native_runtime_gate_t gate;
     return gate;
+  }
+
+  /**
+   * @brief One response of the external frame allocator.
+   *
+   * The runtime hands memory IDs back verbatim, so every mid is the address of
+   * the mfxHDLPair describing its texture. The vectors are sized once and never
+   * grown, which keeps those addresses valid until Free.
+   */
+  struct qsv_d3d11::frame_allocation_t {
+    std::vector<Microsoft::WRL::ComPtr<ID3D11Texture2D>> textures;
+    std::vector<mfxHDLPair> handles;
+    std::vector<mfxMemId> mids;
+  };
+
+  mfxStatus qsv_d3d11::allocator_alloc(
+    mfxHDL pthis,
+    mfxFrameAllocRequest *request,
+    mfxFrameAllocResponse *response
+  ) {
+    auto *self = static_cast<qsv_d3d11 *>(pthis);
+    if (!self || !self->device || !request || !response) {
+      return MFX_ERR_NULL_PTR;
+    }
+
+    // This allocator exists so the runtime can allocate its own video memory -
+    // reconstructed frames and the like - on the same adapter the input
+    // surfaces live on. The encoder's input surfaces are application-owned and
+    // never travel through here. Anything that is not a video memory request is
+    // refused instead of being satisfied with the wrong memory type.
+    constexpr mfxU16 video_memory_mask = MFX_MEMTYPE_VIDEO_MEMORY_DECODER_TARGET |
+                                         MFX_MEMTYPE_VIDEO_MEMORY_PROCESSOR_TARGET |
+                                         MFX_MEMTYPE_VIDEO_MEMORY_ENCODER_TARGET;
+    if ((request->Type & video_memory_mask) == 0 || (request->Type & MFX_MEMTYPE_SYSTEM_MEMORY) != 0) {
+      return MFX_ERR_UNSUPPORTED;
+    }
+
+    const auto format = dxgi_format_from_fourcc(request->Info.FourCC);
+    if (format == DXGI_FORMAT_UNKNOWN) {
+      BOOST_LOG(error) << "QSV: frame allocator asked for unsupported FourCC 0x"
+                       << std::hex << request->Info.FourCC << std::dec;
+      return MFX_ERR_UNSUPPORTED;
+    }
+
+    const mfxU16 count = request->NumFrameSuggested > 0 ? request->NumFrameSuggested :
+                                                          request->NumFrameMin;
+    if (count == 0) {
+      return MFX_ERR_MEMORY_ALLOC;
+    }
+
+    auto allocation = std::make_unique<frame_allocation_t>();
+    allocation->textures.reserve(count);
+    allocation->handles.resize(count);
+    allocation->mids.resize(count);
+
+    D3D11_TEXTURE2D_DESC desc {};
+    desc.Width = request->Info.Width;
+    desc.Height = request->Info.Height;
+    desc.MipLevels = 1;
+    desc.ArraySize = 1;
+    desc.Format = format;
+    desc.SampleDesc.Count = 1;
+    desc.Usage = D3D11_USAGE_DEFAULT;
+    // Planar video formats are bound as decoder/encoder video surfaces; the
+    // packed 4:4:4 and RGB formats are not valid video surfaces and have to be
+    // bound as render targets instead.
+    desc.BindFlags = (format == DXGI_FORMAT_NV12 || format == DXGI_FORMAT_P010) ?
+                       D3D11_BIND_DECODER :
+                       D3D11_BIND_RENDER_TARGET;
+
+    for (mfxU16 index = 0; index < count; ++index) {
+      Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
+      const auto hr = self->device->CreateTexture2D(&desc, nullptr, texture.GetAddressOf());
+      if (FAILED(hr) || !texture) {
+        BOOST_LOG(error) << "QSV: frame allocator failed to create a "
+                         << desc.Width << 'x' << desc.Height << " texture, HRESULT 0x"
+                         << util::hex(hr).to_string_view();
+        return MFX_ERR_MEMORY_ALLOC;
+      }
+      allocation->handles[index].first = static_cast<mfxHDL>(texture.Get());
+      allocation->handles[index].second = nullptr;  // Subresource 0 of a standalone texture.
+      allocation->mids[index] = static_cast<mfxMemId>(&allocation->handles[index]);
+      allocation->textures.emplace_back(std::move(texture));
+    }
+
+    *response = {};
+    response->mids = allocation->mids.data();
+    response->NumFrameActual = count;
+
+    std::lock_guard lock(self->allocation_mutex);
+    self->internal_allocations.emplace_back(std::move(allocation));
+    return MFX_ERR_NONE;
+  }
+
+  mfxStatus qsv_d3d11::allocator_lock(mfxHDL, mfxMemId, mfxFrameData *) {
+    // Video memory only: nothing here is ever mapped for CPU access.
+    return MFX_ERR_UNSUPPORTED;
+  }
+
+  mfxStatus qsv_d3d11::allocator_unlock(mfxHDL, mfxMemId, mfxFrameData *) {
+    return MFX_ERR_UNSUPPORTED;
+  }
+
+  mfxStatus qsv_d3d11::allocator_get_hdl(mfxHDL, mfxMemId mid, mfxHDL *handle) {
+    if (!mid || !handle) {
+      return MFX_ERR_INVALID_HANDLE;
+    }
+    // With MFX_HANDLE_D3D11_DEVICE the runtime passes an mfxHDLPair to fill in,
+    // not a plain handle: first is the ID3D11Texture2D, second the subresource
+    // index. Every mid this encoder hands out is itself an mfxHDLPair.
+    const auto *stored = static_cast<const mfxHDLPair *>(mid);
+    *static_cast<mfxHDLPair *>(static_cast<void *>(handle)) = *stored;
+    return MFX_ERR_NONE;
+  }
+
+  mfxStatus qsv_d3d11::allocator_free(mfxHDL pthis, mfxFrameAllocResponse *response) {
+    auto *self = static_cast<qsv_d3d11 *>(pthis);
+    if (!self || !response) {
+      return MFX_ERR_NULL_PTR;
+    }
+    std::lock_guard lock(self->allocation_mutex);
+    for (auto entry = self->internal_allocations.begin(); entry != self->internal_allocations.end(); ++entry) {
+      if ((*entry)->mids.data() == response->mids) {
+        self->internal_allocations.erase(entry);
+        *response = {};
+        return MFX_ERR_NONE;
+      }
+    }
+    // MFXClose frees every response it still holds; one this encoder never
+    // handed out is a bug in the caller, not something to free blindly.
+    return MFX_ERR_INVALID_HANDLE;
+  }
+
+  bool qsv_d3d11::install_frame_allocator() {
+    if (!session) {
+      return false;
+    }
+    if (frame_allocator_installed) {
+      return true;
+    }
+    frame_allocator = {};
+    frame_allocator.pthis = static_cast<mfxHDL>(this);
+    frame_allocator.Alloc = &qsv_d3d11::allocator_alloc;
+    frame_allocator.Lock = &qsv_d3d11::allocator_lock;
+    frame_allocator.Unlock = &qsv_d3d11::allocator_unlock;
+    frame_allocator.GetHDL = &qsv_d3d11::allocator_get_hdl;
+    frame_allocator.Free = &qsv_d3d11::allocator_free;
+
+    const auto status = MFXVideoCORE_SetFrameAllocator(session, &frame_allocator);
+    if (status != MFX_ERR_NONE) {
+      last_error_string = "MFXVideoCORE_SetFrameAllocator returned status " +
+                          std::to_string(static_cast<int>(status));
+      BOOST_LOG(error) << "QSV: MFXVideoCORE_SetFrameAllocator failed, status "
+                       << static_cast<int>(status);
+      return false;
+    }
+    frame_allocator_installed = true;
+    return true;
   }
 
   qsv_d3d11::qsv_d3d11(ID3D11Device *d3d_device):
@@ -744,6 +950,13 @@ namespace qsv {
     if (!init_vpl_session(codec_id_from_video_format(video_format))) {
       return false;
     }
+    // Before anything allocates: the runtime resolves mfxFrameData::MemId
+    // through this allocator, and a session that allocated internal frames
+    // through the default allocator first would keep them on another adapter.
+    if (!install_frame_allocator()) {
+      destroy_encoder();
+      return false;
+    }
     if (!build_video_param(config, client_config, colorspace, buffer_format)) {
       destroy_encoder();
       return false;
@@ -805,14 +1018,24 @@ namespace qsv {
     {
       std::lock_guard lock(state_mutex);
       completed_outputs.clear();
+      accepted_input_count = 0;
+      completed_output_count = 0;
       last_submitted_frame_index = 0;
       last_completed_frame_index = 0;
+      consecutive_sync_timeouts = 0;
+      consecutive_empty_outputs = 0;
       output_fatal = false;
       drain_requested = false;
       drain_complete = false;
     }
 
-    // Task 8: allocate the input surface ring and start the output pump here.
+    if (!allocate_input_surfaces() || !allocate_output_tasks(actual.param)) {
+      destroy_encoder();
+      return false;
+    }
+    output_thread = std::jthread([this](std::stop_token stop_token) {
+      output_pump(std::move(stop_token));
+    });
 
     BOOST_LOG(info) << "QSV: native " << codec_name_from_video_format(video_format)
                     << " session created (" << client_config.width << 'x' << client_config.height
@@ -841,12 +1064,20 @@ namespace qsv {
 
     if (session) {
       MFXVideoENCODE_Close(session);
+      // MFXClose releases every allocator response the runtime still holds, so
+      // it has to run before the allocations themselves are dropped.
       MFXClose(session);
       session = nullptr;
     }
     if (loader) {
       MFXUnload(loader);
       loader = nullptr;
+    }
+    frame_allocator = {};
+    frame_allocator_installed = false;
+    {
+      std::lock_guard lock(allocation_mutex);
+      internal_allocations.clear();
     }
 
     for (auto &slot : input_surface_ring) {
@@ -863,8 +1094,14 @@ namespace qsv {
     {
       std::lock_guard lock(state_mutex);
       completed_outputs.clear();
+      in_flight_tasks.clear();
+      output_tasks.clear();
+      accepted_input_count = 0;
+      completed_output_count = 0;
       last_submitted_frame_index = 0;
       last_completed_frame_index = 0;
+      consecutive_sync_timeouts = 0;
+      consecutive_empty_outputs = 0;
       output_fatal = false;
       drain_requested = false;
       drain_complete = false;
@@ -880,31 +1117,377 @@ namespace qsv {
     encode_height = 0;
   }
 
+  void qsv_d3d11::collect_completed_outputs_locked(std::vector<qsv_encoded_frame> &frames) {
+    while (!completed_outputs.empty()) {
+      frames.emplace_back(std::move(completed_outputs.front()));
+      completed_outputs.pop_front();
+    }
+  }
+
+  std::optional<std::size_t> qsv_d3d11::find_free_input_slot_locked() const {
+    for (std::size_t offset = 0; offset < active_input_surface_count; ++offset) {
+      const auto index = (next_input_surface_slot + offset) % active_input_surface_count;
+      const auto &slot = input_surface_ring[index];
+      // Both conditions are needed: the slot bookkeeping says the encoder is
+      // done with it, mfxFrameData::Locked says the runtime is.
+      if (slot.state == lifecycle::input_surface_state_e::free && slot.surface.Data.Locked == 0) {
+        return index;
+      }
+    }
+    return std::nullopt;
+  }
+
+  std::optional<std::size_t> qsv_d3d11::claim_output_task_locked() {
+    for (std::size_t index = 0; index < output_tasks.size(); ++index) {
+      if (!output_tasks[index].claimed) {
+        auto &task = output_tasks[index];
+        task.claimed = true;
+        task.sync_point = nullptr;
+        task.bitstream.DataOffset = 0;
+        task.bitstream.DataLength = 0;
+        task.bitstream.FrameType = 0;
+        return index;
+      }
+    }
+    return std::nullopt;
+  }
+
+  bool qsv_d3d11::input_slot_has_task_in_flight_locked(std::size_t slot_index) const {
+    for (const auto task_index : in_flight_tasks) {
+      if (output_tasks[task_index].slot_index == slot_index) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  void qsv_d3d11::reclaim_released_input_slots_locked() {
+    for (std::size_t index = 0; index < active_input_surface_count; ++index) {
+      auto &slot = input_surface_ring[index];
+      if (slot.state != lifecycle::input_surface_state_e::owned_by_encoder) {
+        continue;
+      }
+      if (slot.surface.Data.Locked != 0 || input_slot_has_task_in_flight_locked(index)) {
+        continue;
+      }
+      // The generation is the one the acceptance stamped: an owned slot is
+      // never re-reserved, so a release can only ever be current here.
+      lifecycle::on_surface_released(slot, slot.generation);
+    }
+  }
+
+  bool qsv_d3d11::handle_failed_status(mfxStatus status, const char *stage) {
+    const auto disposition = lifecycle::classify_submit_status(status);
+
+    if (disposition == lifecycle::submit_disposition_e::retry) {
+      // Backpressure that outlasted the retry bound. The frame is dropped; the
+      // session is not in trouble.
+      BOOST_LOG(warning) << "QSV: " << stage << " still reported device busy after "
+                         << MAX_SUBMIT_ATTEMPTS << " attempts; dropping the frame";
+      return false;
+    }
+
+    bool fatal_for_the_host = false;
+    {
+      std::lock_guard lock(state_mutex);
+      if (disposition == lifecycle::submit_disposition_e::rebuild) {
+        if (rebuild_budget.consume()) {
+          BOOST_LOG(warning) << "QSV: " << stage << " reported a device fault (status "
+                             << static_cast<int>(status) << "); rebuilding the session ("
+                             << rebuild_budget.attempts << '/' << lifecycle::maximum_rebuild_attempts << ')';
+        } else {
+          BOOST_LOG(error) << "QSV: " << stage << " reported a device fault after "
+                           << lifecycle::maximum_rebuild_attempts
+                           << " rebuilds; the native session is unrecoverable";
+          output_fatal = true;
+        }
+      } else if (disposition == lifecycle::submit_disposition_e::quarantine) {
+        BOOST_LOG(error) << "QSV: " << stage << " returned an unrecoverable status "
+                         << static_cast<int>(status) << "; quarantining native QSV";
+        output_fatal = true;
+        fatal_for_the_host = true;
+      } else {
+        BOOST_LOG(error) << "QSV: " << stage << " returned status " << static_cast<int>(status)
+                         << "; failing the session closed";
+        output_fatal = true;
+      }
+      last_error_string = std::string("QSV: ") + stage + " returned status " +
+                          std::to_string(static_cast<int>(status));
+    }
+    if (fatal_for_the_host) {
+      runtime_gate().quarantine();
+    }
+    state_cv.notify_all();
+    return true;
+  }
+
   qsv_encode_result qsv_d3d11::encode_frame(uint64_t frame_index, bool force_idr) {
-    // Task 8: submit the prepared input surface and collect encoded output.
-    (void) frame_index;
-    (void) force_idr;
-    return {};
+    qsv_encode_result result;
+    if (!session) {
+      result.fatal = true;
+      return result;
+    }
+
+    std::size_t slot_index = 0;
+    std::size_t task_index = 0;
+    {
+      std::unique_lock lock(state_mutex);
+      collect_completed_outputs_locked(result.frames);
+      if (output_fatal) {
+        result.fatal = true;
+        return result;
+      }
+      if (!prepared_input_surface_slot) {
+        BOOST_LOG(error) << "QSV: encode called before any input surface was rendered";
+        result.fatal = true;
+        return result;
+      }
+      slot_index = *prepared_input_surface_slot;
+
+      std::optional<std::size_t> task;
+      auto claim = [&]() {
+        task = claim_output_task_locked();
+        return task.has_value();
+      };
+      if (!claim()) {
+        state_cv.wait_for(lock, driver_wait_budget(current_config.framerate), [&]() {
+          return output_fatal || claim();
+        });
+      }
+      collect_completed_outputs_locked(result.frames);
+      if (output_fatal) {
+        if (task) {
+          output_tasks[*task].claimed = false;
+        }
+        result.fatal = true;
+        return result;
+      }
+      if (!task) {
+        // Every bitstream buffer is still in flight. Dropping this frame keeps
+        // the pipeline at its latency target; the reservation stays so the
+        // converter's next render reuses the same surface.
+        BOOST_LOG(debug) << "QSV: no free bitstream buffer for frame " << frame_index
+                         << "; dropping it";
+        return result;
+      }
+      task_index = *task;
+      prepared_input_surface_slot.reset();
+    }
+
+    auto &slot = input_surface_ring[slot_index];
+    auto &task = output_tasks[task_index];
+    const auto slot_generation = slot.generation;
+
+    // Zero-copy: the surface points straight at the texture the converter
+    // rendered into, through the mfxHDLPair the allocator resolves.
+    slot.surface.Info = requested_param.mfx.FrameInfo;
+    slot.surface.Data.MemId = static_cast<mfxMemId>(&slot.handle_pair);
+    slot.surface.Data.FrameOrder = static_cast<mfxU32>(frame_index);
+    slot.surface.Data.TimeStamp = static_cast<mfxU64>(MFX_TIMESTAMP_UNKNOWN);
+
+    mfxEncodeCtrl ctrl {};
+    if (force_idr) {
+      ctrl.FrameType = static_cast<mfxU16>(MFX_FRAMETYPE_I | MFX_FRAMETYPE_IDR | MFX_FRAMETYPE_REF);
+    }
+
+    const auto status = lifecycle::submit_with_bounded_retry(
+      [&]() {
+        return MFXVideoENCODE_EncodeFrameAsync(
+          session,
+          &ctrl,
+          &slot.surface,
+          &task.bitstream,
+          &task.sync_point
+        );
+      },
+      [&]() {
+        std::unique_lock lock(state_mutex);
+        state_cv.wait_for(lock, std::chrono::milliseconds(1), [&]() {
+          return output_fatal;
+        });
+        return output_fatal;
+      },
+      [](mfxStatus value) {
+        return lifecycle::classify_submit_status(value) == lifecycle::submit_disposition_e::retry;
+      },
+      MAX_SUBMIT_ATTEMPTS
+    );
+
+    const auto disposition = lifecycle::classify_submit_status(status);
+    if (disposition == lifecycle::submit_disposition_e::accepted || disposition == lifecycle::submit_disposition_e::input_consumed) {
+      {
+        std::lock_guard lock(state_mutex);
+        // MFX_ERR_MORE_DATA means the input was consumed and the output is
+        // deferred - never that the submission has to be repeated. The slot
+        // stays owned by the encoder either way, and only mfxFrameData::Locked
+        // decides when it may be rendered into again.
+        if (lifecycle::on_input_accepted(slot, frame_index)) {
+          // Released from inside the submit call: the slot is free again with
+          // no reclaim pass needed.
+          BOOST_LOG(verbose) << "QSV: input surface " << slot_index
+                             << " was released synchronously by the runtime";
+        }
+        ++accepted_input_count;
+        last_submitted_frame_index = frame_index;
+        if (disposition == lifecycle::submit_disposition_e::accepted && task.sync_point) {
+          task.frame_index = frame_index;
+          task.slot_index = slot_index;
+          task.slot_generation = slot_generation;
+          in_flight_tasks.push_back(task_index);
+        } else {
+          // No sync point: nothing to wait on for this submission.
+          task.claimed = false;
+        }
+        reclaim_released_input_slots_locked();
+        collect_completed_outputs_locked(result.frames);
+        result.fatal = output_fatal;
+      }
+      result.input_accepted = true;
+      result.input_accepted_at = std::chrono::steady_clock::now();
+      state_cv.notify_all();
+      return result;
+    }
+
+    // Nothing was accepted: give the buffer and the surface back before
+    // deciding how bad the status is.
+    {
+      std::lock_guard lock(state_mutex);
+      task.claimed = false;
+      task.sync_point = nullptr;
+      lifecycle::on_surface_released(slot, slot_generation);
+      collect_completed_outputs_locked(result.frames);
+    }
+    state_cv.notify_all();
+
+    if (handle_failed_status(status, "MFXVideoENCODE_EncodeFrameAsync")) {
+      result.fatal = true;
+    }
+    return result;
   }
 
   qsv_encode_result qsv_d3d11::drain_output(std::chrono::milliseconds timeout) {
-    // Task 8: wait for deferred output without submitting new input.
-    (void) timeout;
-    return {};
+    qsv_encode_result result;
+    std::unique_lock lock(state_mutex);
+    state_cv.wait_for(lock, timeout, [&]() {
+      return output_fatal || drain_complete || !completed_outputs.empty();
+    });
+    collect_completed_outputs_locked(result.frames);
+    result.fatal = output_fatal;
+    return result;
   }
 
   bool qsv_d3d11::has_output_due() {
-    // Task 8: derived from accepted input versus completed output.
-    return false;
+    std::lock_guard lock(state_mutex);
+    return !completed_outputs.empty() || accepted_input_count > completed_output_count;
   }
 
   bool qsv_d3d11::has_completed_output() {
-    // Task 8: derived from the completed output queue.
-    return false;
+    std::lock_guard lock(state_mutex);
+    return !completed_outputs.empty();
   }
 
   bool qsv_d3d11::begin_drain() {
-    // Task 8: submit a null surface and flush deferred output.
+    if (!session) {
+      return false;
+    }
+
+    {
+      std::lock_guard lock(state_mutex);
+      if (output_fatal) {
+        return false;
+      }
+      if (drain_requested) {
+        return true;
+      }
+      drain_requested = true;
+      drain_complete = false;
+    }
+    state_cv.notify_all();
+
+    // oneVPL flushes buffered frames when EncodeFrameAsync is called with a null
+    // surface, one output per call, until it answers MFX_ERR_MORE_DATA.
+    for (int submission = 0; submission < MAX_DRAIN_SUBMISSIONS; ++submission) {
+      std::size_t task_index = 0;
+      {
+        std::unique_lock lock(state_mutex);
+        std::optional<std::size_t> task;
+        auto claim = [&]() {
+          task = claim_output_task_locked();
+          return task.has_value();
+        };
+        if (!claim()) {
+          state_cv.wait_for(lock, driver_wait_budget(current_config.framerate), [&]() {
+            return output_fatal || claim();
+          });
+        }
+        if (output_fatal || !task) {
+          if (task) {
+            output_tasks[*task].claimed = false;
+          }
+          BOOST_LOG(error) << "QSV: no bitstream buffer available to drain into";
+          drain_requested = false;
+          return false;
+        }
+        task_index = *task;
+      }
+
+      auto &task = output_tasks[task_index];
+      const auto status = lifecycle::submit_with_bounded_retry(
+        [&]() {
+          return MFXVideoENCODE_EncodeFrameAsync(session, nullptr, nullptr, &task.bitstream, &task.sync_point);
+        },
+        [&]() {
+          std::unique_lock lock(state_mutex);
+          state_cv.wait_for(lock, std::chrono::milliseconds(1), [&]() {
+            return output_fatal;
+          });
+          return output_fatal;
+        },
+        [](mfxStatus value) {
+          return lifecycle::classify_submit_status(value) == lifecycle::submit_disposition_e::retry;
+        },
+        MAX_SUBMIT_ATTEMPTS
+      );
+
+      const auto disposition = lifecycle::classify_submit_status(status);
+      if (disposition == lifecycle::submit_disposition_e::accepted && task.sync_point) {
+        std::lock_guard lock(state_mutex);
+        task.frame_index = last_submitted_frame_index;
+        task.slot_index = 0;
+        task.slot_generation = 0;
+        in_flight_tasks.push_back(task_index);
+        state_cv.notify_all();
+        continue;
+      }
+
+      {
+        std::lock_guard lock(state_mutex);
+        task.claimed = false;
+        task.sync_point = nullptr;
+      }
+
+      if (disposition == lifecycle::submit_disposition_e::input_consumed) {
+        // Nothing buffered left. The pump completes the drain once the sync
+        // points already queued have been collected.
+        std::lock_guard lock(state_mutex);
+        if (in_flight_tasks.empty()) {
+          drain_complete = true;
+        }
+        state_cv.notify_all();
+        return true;
+      }
+
+      // Fatal or merely stuck, the drain did not run to completion; a caller
+      // that retries must be able to start it again.
+      handle_failed_status(status, "MFXVideoENCODE_EncodeFrameAsync(drain)");
+      std::lock_guard lock(state_mutex);
+      drain_requested = false;
+      return false;
+    }
+
+    BOOST_LOG(error) << "QSV: drain did not finish within " << MAX_DRAIN_SUBMISSIONS << " submissions";
+    std::lock_guard lock(state_mutex);
+    drain_requested = false;
     return false;
   }
 
@@ -928,33 +1511,279 @@ namespace qsv {
   }
 
   void *qsv_d3d11::get_input_texture() {
-    // Task 8: the currently prepared input surface texture.
-    return nullptr;
+    std::lock_guard lock(state_mutex);
+    const auto index = prepared_input_surface_slot.value_or(0);
+    return input_surface_ring[index].texture.Get();
   }
 
   ID3D11Texture2D *qsv_d3d11::acquire_input_texture_for_render() {
-    // Task 8: reserve a ring slot and hand its texture to the converter.
-    return nullptr;
+    std::unique_lock lock(state_mutex);
+    if (prepared_input_surface_slot) {
+      return input_surface_ring[*prepared_input_surface_slot].texture.Get();
+    }
+
+    auto slot = find_free_input_slot_locked();
+    if (!slot && !output_fatal) {
+      // The runtime drops mfxFrameData::Locked asynchronously, so a slot that
+      // is still busy now is very likely free within a frame period.
+      state_cv.wait_for(lock, driver_wait_budget(current_config.framerate), [&]() {
+        reclaim_released_input_slots_locked();
+        return output_fatal || find_free_input_slot_locked().has_value();
+      });
+      slot = find_free_input_slot_locked();
+    }
+    if (!slot || output_fatal) {
+      BOOST_LOG(error) << "QSV: no free input surface after a bounded wait";
+      return nullptr;
+    }
+
+    lifecycle::reserve_slot(input_surface_ring[*slot]);
+    prepared_input_surface_slot = *slot;
+    next_input_surface_slot = (*slot + 1) % active_input_surface_count;
+    return input_surface_ring[*slot].texture.Get();
   }
 
   void qsv_d3d11::cancel_input_texture_for_render() {
-    // Task 8: release a reservation the converter did not use.
+    std::lock_guard lock(state_mutex);
+    if (!prepared_input_surface_slot) {
+      return;
+    }
+    auto &slot = input_surface_ring[*prepared_input_surface_slot];
+    if (slot.state == lifecycle::input_surface_state_e::reserved) {
+      lifecycle::on_surface_released(slot, slot.generation);
+    }
+    prepared_input_surface_slot.reset();
+    state_cv.notify_all();
   }
 
   bool qsv_d3d11::ensure_input_surface_count(std::size_t count) {
-    // Task 8: lazily grow the input surface ring.
-    (void) count;
-    return false;
+    count = std::min(count, input_surface_ring.size());
+    for (std::size_t index = 0; index < count; ++index) {
+      auto &slot = input_surface_ring[index];
+      if (!slot.texture) {
+        slot.texture = create_input_surface_texture();
+        if (!slot.texture) {
+          return false;
+        }
+      }
+      slot.surface = {};
+      slot.surface.Info = requested_param.mfx.FrameInfo;
+      slot.handle_pair.first = static_cast<mfxHDL>(slot.texture.Get());
+      // Each slot owns a standalone texture, so the subresource is always 0.
+      slot.handle_pair.second = nullptr;
+      slot.surface.Data.MemId = static_cast<mfxMemId>(&slot.handle_pair);
+      slot.state = lifecycle::input_surface_state_e::free;
+      slot.frame_index = 0;
+    }
+    return true;
   }
 
   Microsoft::WRL::ComPtr<ID3D11Texture2D> qsv_d3d11::create_input_surface_texture() {
-    // Task 8: allocate one D3D11 texture matching input_surface_desc.
-    return nullptr;
+    Microsoft::WRL::ComPtr<ID3D11Texture2D> texture;
+    const auto hr = device->CreateTexture2D(&input_surface_desc, nullptr, texture.GetAddressOf());
+    if (FAILED(hr) || !texture) {
+      last_error_string = "failed to create an input surface texture";
+      BOOST_LOG(error) << "QSV: failed to create a " << input_surface_desc.Width << 'x'
+                       << input_surface_desc.Height << " input surface texture, HRESULT 0x"
+                       << util::hex(hr).to_string_view();
+      return nullptr;
+    }
+    return texture;
+  }
+
+  bool qsv_d3d11::allocate_input_surfaces() {
+    const auto &frame_info = requested_param.mfx.FrameInfo;
+    const auto format = dxgi_format_from_fourcc(frame_info.FourCC);
+    if (format == DXGI_FORMAT_UNKNOWN) {
+      last_error_string = "no D3D11 format for the requested input FourCC";
+      BOOST_LOG(error) << "QSV: no D3D11 texture format for FourCC 0x" << std::hex
+                       << frame_info.FourCC << std::dec;
+      return false;
+    }
+
+    input_surface_desc = {};
+    // The aligned size, not the visible one: oneVPL reads the full surface and
+    // takes the visible rectangle from CropW/CropH.
+    input_surface_desc.Width = frame_info.Width;
+    input_surface_desc.Height = frame_info.Height;
+    input_surface_desc.MipLevels = 1;
+    input_surface_desc.ArraySize = 1;
+    input_surface_desc.Format = format;
+    input_surface_desc.SampleDesc.Count = 1;
+    input_surface_desc.Usage = D3D11_USAGE_DEFAULT;
+    // The converter renders directly into these textures, and the QSV encoder
+    // requires its input to be bindable as a render target - display_vram sets
+    // the same flag on the frames context of the FFmpeg QSV path.
+    input_surface_desc.BindFlags = D3D11_BIND_RENDER_TARGET | D3D11_BIND_SHADER_RESOURCE;
+
+    std::size_t surface_count = 4;
+    mfxFrameAllocRequest request {};
+    const auto status = MFXVideoENCODE_QueryIOSurf(session, &requested_param, &request);
+    if (status == MFX_ERR_NONE && request.NumFrameSuggested > 0) {
+      // What the runtime asks for plus one, so a surface is free for the
+      // converter while the encoder holds its full working set.
+      surface_count = static_cast<std::size_t>(request.NumFrameSuggested) + 1u;
+    } else if (status != MFX_ERR_NONE) {
+      BOOST_LOG(warning) << "QSV: MFXVideoENCODE_QueryIOSurf returned status "
+                         << static_cast<int>(status) << "; using " << surface_count
+                         << " input surfaces";
+    }
+    active_input_surface_count = std::clamp(surface_count, std::size_t {4}, INPUT_SURFACE_RING_SIZE);
+
+    for (auto &slot : input_surface_ring) {
+      slot.texture.Reset();
+      slot.surface = {};
+      slot.handle_pair = {};
+      slot.state = lifecycle::input_surface_state_e::free;
+      slot.frame_index = 0;
+    }
+    next_input_surface_slot = 0;
+    prepared_input_surface_slot.reset();
+
+    if (!ensure_input_surface_count(active_input_surface_count)) {
+      return false;
+    }
+    BOOST_LOG(debug) << "QSV: allocated " << active_input_surface_count << " input surfaces of "
+                     << input_surface_desc.Width << 'x' << input_surface_desc.Height;
+    return true;
+  }
+
+  bool qsv_d3d11::allocate_output_tasks(const mfxVideoParam &actual) {
+    const auto multiplier = std::max<mfxU32>(1, actual.mfx.BRCParamMultiplier);
+    std::size_t buffer_bytes = static_cast<std::size_t>(actual.mfx.BufferSizeInKB) * multiplier * 1000u;
+    buffer_bytes = std::max(buffer_bytes, MINIMUM_BITSTREAM_BYTES);
+
+    // One buffer per pipelined operation plus two, so a submission is never
+    // blocked purely because the pump has not retired the oldest sync point.
+    const std::size_t task_count = std::clamp<std::size_t>(
+      static_cast<std::size_t>(actual.AsyncDepth) + 2u,
+      4u,
+      16u
+    );
+
+    std::lock_guard lock(state_mutex);
+    in_flight_tasks.clear();
+    output_tasks.clear();
+    output_tasks.resize(task_count);
+    for (auto &task : output_tasks) {
+      task.buffer.assign(buffer_bytes, 0);
+      task.bitstream = {};
+      task.bitstream.Data = task.buffer.data();
+      task.bitstream.MaxLength = static_cast<mfxU32>(task.buffer.size());
+    }
+    BOOST_LOG(debug) << "QSV: allocated " << task_count << " bitstream buffers of "
+                     << (buffer_bytes / 1024u) << " KiB";
+    return true;
   }
 
   void qsv_d3d11::output_pump(std::stop_token stop_token) noexcept {
-    // Task 8: synchronize completed operations and queue encoded frames.
-    (void) stop_token;
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_ABOVE_NORMAL);
+
+    try {
+      while (!stop_token.stop_requested()) {
+        std::size_t task_index = 0;
+        {
+          std::unique_lock lock(state_mutex);
+          state_cv.wait(lock, [&]() {
+            return stop_token.stop_requested() || output_fatal || !in_flight_tasks.empty();
+          });
+          if (stop_token.stop_requested() || output_fatal) {
+            break;
+          }
+          task_index = in_flight_tasks.front();
+          in_flight_tasks.pop_front();
+        }
+
+        auto &task = output_tasks[task_index];
+        const auto status = MFXVideoCORE_SyncOperation(session, task.sync_point, SYNC_OPERATION_TIMEOUT_MS);
+        if (stop_token.stop_requested()) {
+          break;
+        }
+
+        if (status == MFX_WRN_IN_EXECUTION) {
+          bool give_up = false;
+          {
+            std::lock_guard lock(state_mutex);
+            in_flight_tasks.push_front(task_index);
+            if (++consecutive_sync_timeouts >= MAX_CONSECUTIVE_SYNC_TIMEOUTS) {
+              BOOST_LOG(error) << "QSV: no encoded output for "
+                               << (MAX_CONSECUTIVE_SYNC_TIMEOUTS * SYNC_OPERATION_TIMEOUT_MS)
+                               << " ms; the native session is stalled";
+              output_fatal = true;
+              give_up = true;
+            }
+          }
+          if (give_up) {
+            state_cv.notify_all();
+            break;
+          }
+          continue;
+        }
+
+        if (status != MFX_ERR_NONE) {
+          {
+            std::lock_guard lock(state_mutex);
+            task.claimed = false;
+            task.sync_point = nullptr;
+          }
+          handle_failed_status(status, "MFXVideoCORE_SyncOperation");
+          break;
+        }
+
+        // Extracted outside state_mutex: an IDR bitstream is multiple megabytes
+        // and encode_frame takes the same mutex as its first action.
+        qsv_encoded_frame frame;
+        frame.frame_index = task.frame_index;
+        frame.idr = (task.bitstream.FrameType & MFX_FRAMETYPE_IDR) != 0;
+        if (task.bitstream.DataLength > 0) {
+          const auto *begin = task.bitstream.Data + task.bitstream.DataOffset;
+          frame.data.assign(begin, begin + task.bitstream.DataLength);
+        }
+
+        {
+          std::lock_guard lock(state_mutex);
+          consecutive_sync_timeouts = 0;
+          task.bitstream.DataOffset = 0;
+          task.bitstream.DataLength = 0;
+          task.bitstream.FrameType = 0;
+          task.sync_point = nullptr;
+          task.claimed = false;
+
+          if (frame.data.empty()) {
+            if (++consecutive_empty_outputs >= MAX_CONSECUTIVE_EMPTY_OUTPUTS) {
+              BOOST_LOG(error) << "QSV: the encoder returned " << consecutive_empty_outputs
+                               << " empty bitstreams in a row; the native session is unusable";
+              output_fatal = true;
+            }
+          } else {
+            consecutive_empty_outputs = 0;
+            ++completed_output_count;
+            last_completed_frame_index = std::max(last_completed_frame_index, frame.frame_index);
+            completed_outputs.emplace_back(std::move(frame));
+          }
+
+          reclaim_released_input_slots_locked();
+          if (drain_requested && in_flight_tasks.empty()) {
+            drain_complete = true;
+          }
+        }
+        state_cv.notify_all();
+      }
+    } catch (const std::exception &ex) {
+      BOOST_LOG(error) << "QSV: output pump failed: " << ex.what();
+      {
+        std::lock_guard lock(state_mutex);
+        output_fatal = true;
+      }
+      state_cv.notify_all();
+    } catch (...) {
+      BOOST_LOG(error) << "QSV: output pump failed with an unknown exception";
+      {
+        std::lock_guard lock(state_mutex);
+        output_fatal = true;
+      }
+      state_cv.notify_all();
+    }
   }
 
   std::unique_ptr<qsv_d3d11> create_qsv_d3d11(ID3D11Device *d3d_device) {

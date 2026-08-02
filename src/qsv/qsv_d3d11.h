@@ -9,6 +9,7 @@
 
 #include <array>
 #include <condition_variable>
+#include <cstdint>
 #include <d3d11.h>
 #include <deque>
 #include <memory>
@@ -16,6 +17,7 @@
 #include <optional>
 #include <string>
 #include <thread>
+#include <vector>
 #include <vpl/mfxdispatcher.h>
 #include <vpl/mfxstructures.h>
 #include <vpl/mfxvideo.h>
@@ -68,6 +70,35 @@ namespace qsv {
     Microsoft::WRL::ComPtr<ID3D11Texture2D> create_input_surface_texture();
     void output_pump(std::stop_token stop_token) noexcept;
 
+    /// Registers the external frame allocator. Without it the runtime cannot
+    /// resolve mfxFrameData::MemId back to an ID3D11Texture2D.
+    bool install_frame_allocator();
+    bool allocate_input_surfaces();
+    bool allocate_output_tasks(const mfxVideoParam &actual);
+
+    /// Reacts to a submission or sync status that is not `accepted`.
+    /// @return true when the encoder is unrecoverable for this session.
+    bool handle_failed_status(mfxStatus status, const char *stage);
+
+    std::optional<std::size_t> find_free_input_slot_locked() const;
+    std::optional<std::size_t> claim_output_task_locked();
+    bool input_slot_has_task_in_flight_locked(std::size_t slot_index) const;
+    /// Frees every slot the runtime has stopped reading. The oneVPL contract is
+    /// mfxFrameData::Locked, which drops asynchronously after the sync point.
+    void reclaim_released_input_slots_locked();
+    void collect_completed_outputs_locked(std::vector<qsv_encoded_frame> &frames);
+
+    // --- external frame allocator ------------------------------------------
+    // Defined in the translation unit; the vector of incomplete types is only
+    // instantiated there, where the destructor lives.
+    struct frame_allocation_t;
+
+    static mfxStatus allocator_alloc(mfxHDL pthis, mfxFrameAllocRequest *request, mfxFrameAllocResponse *response);
+    static mfxStatus allocator_lock(mfxHDL pthis, mfxMemId mid, mfxFrameData *data);
+    static mfxStatus allocator_unlock(mfxHDL pthis, mfxMemId mid, mfxFrameData *data);
+    static mfxStatus allocator_get_hdl(mfxHDL pthis, mfxMemId mid, mfxHDL *handle);
+    static mfxStatus allocator_free(mfxHDL pthis, mfxFrameAllocResponse *response);
+
     ID3D11Device *device = nullptr;
     mfxLoader loader = nullptr;
     mfxSession session = nullptr;
@@ -99,6 +130,28 @@ namespace qsv {
     std::optional<std::size_t> prepared_input_surface_slot;
     D3D11_TEXTURE2D_DESC input_surface_desc {};
 
+    /// One outstanding MFXVideoENCODE_EncodeFrameAsync operation together with
+    /// the bitstream it writes into. The buffer must outlive the sync point, so
+    /// the pool is sized once and never grown while a session runs.
+    struct output_task_t {
+      std::vector<mfxU8> buffer;
+      mfxBitstream bitstream {};
+      mfxSyncPoint sync_point = nullptr;
+      uint64_t frame_index = 0;
+      std::size_t slot_index = 0;
+      uint64_t slot_generation = 0;
+      bool claimed = false;
+    };
+
+    std::vector<output_task_t> output_tasks;
+    /// Indices of claimed tasks with a valid sync point, in submission order.
+    std::deque<std::size_t> in_flight_tasks;
+
+    mfxFrameAllocator frame_allocator {};
+    bool frame_allocator_installed = false;
+    std::mutex allocation_mutex;
+    std::vector<std::unique_ptr<frame_allocation_t>> internal_allocations;
+
     video::config_t current_config {};
     int video_format = 0;  // 0=H264, 1=HEVC, 2=AV1
     int encode_width = 0;
@@ -110,8 +163,12 @@ namespace qsv {
     std::condition_variable state_cv;
     std::jthread output_thread;
     std::deque<qsv_encoded_frame> completed_outputs;
+    uint64_t accepted_input_count = 0;
+    uint64_t completed_output_count = 0;
     uint64_t last_submitted_frame_index = 0;
     uint64_t last_completed_frame_index = 0;
+    int consecutive_sync_timeouts = 0;
+    int consecutive_empty_outputs = 0;
     bool output_fatal = false;
     bool drain_requested = false;
     bool drain_complete = false;
