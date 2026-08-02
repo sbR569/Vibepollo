@@ -1,6 +1,7 @@
 # Handoff: Nativer Intel-QSV-Encoder (oneVPL) — Meilenstein 1
 
-Stand: 2026-08-02. Branch `feat/qsv-native-encoder`. Tasks 1–9 von 14 abgeschlossen.
+Stand: 2026-08-02. Branch `feat/qsv-native-encoder`. Tasks 1–13 abgeschlossen,
+Task 14 nur zur Hälfte: die Doku steht, die Hardware-Matrix nicht.
 
 Dieses Dokument ist dafür gedacht, die Arbeit in einer frischen Claude-Sitzung
 fortzusetzen. Es enthält alles, was nicht schon aus dem Code oder der Git-Historie
@@ -39,6 +40,12 @@ frischen Clone verloren. Die wesentlichen Inhalte stehen deshalb hier.
 Alle Commits auf `feat/qsv-native-encoder`, neueste zuerst:
 
 ```
+a4f14237 docs(qsv): document the native encoder settings and legacy rollback
+2a07d796 feat(qsv): expose native encoder settings in the web UI
+e475286a feat(qsv): add native encoder settings and fix the slowest preset alias
+0610b8b8 feat(qsv): register the native encoder and demote the avcodec path to legacy
+0d8740e5 feat(qsv): wire the native encoder into the D3D11 display backend
+f136ceea docs(qsv): record tasks 8 and 9 in the handoff
 faffb003 feat(qsv): add reference-frame invalidation, HDR metadata and dynamic bitrate
 f6fd506f feat(qsv): add zero-copy surface pool and asynchronous encode loop
 57e2fbc1 fix(qsv): restore GOP read-back rule and give the LUID filter a stable buffer
@@ -67,11 +74,11 @@ ac481169 feat(qsv): add status classification and bounded submit retry
 | 7 | oneVPL-Session mit Read-back-Contract | ✅ (2 Fix-Runden) |
 | 8 | Surface-Pool und Encode-Loop | ✅ |
 | 9 | RFI, HDR-Metadaten, dynamische Bitrate | ✅ |
-| 10 | Plattform-Anbindung (`common.h`, `display_vram.cpp`) | ⬜ **als Nächstes** |
-| 11 | Encoder-Registrierung in `video.cpp` | ⬜ |
-| 12 | Config-Schlüssel | ⬜ |
-| 13 | Web-UI, Lokalisierung, Frontend-Test | ⬜ |
-| 14 | Doku und Hardware-Matrix | ⬜ |
+| 10 | Plattform-Anbindung (`common.h`, `display_vram.cpp`) | ✅ |
+| 11 | Encoder-Registrierung in `video.cpp` | ✅ |
+| 12 | Config-Schlüssel | ✅ |
+| 13 | Web-UI, Lokalisierung, Frontend-Test | ✅ |
+| 14 | Doku ✅, Hardware-Matrix ⬜ | ⬛ **offen** |
 
 Dateibestand: rund 3.400 Zeilen (`src/qsv/` ≈ 2.900, Standalone-Test 318).
 
@@ -285,12 +292,25 @@ Bewährt hat sich:
 
 ## 8. Nächster Schritt
 
-**Task 10 — Plattform-Anbindung** (`src/platform/common.h`,
-`src/platform/windows/display_vram.cpp`). `src/qsv/` ist damit vollständig; es
-gibt keine Stubs mehr in `qsv_d3d11.cpp`. Ab hier wird der Encoder angebunden,
-nicht mehr gebaut.
+**Task 14, Schritt 2 — die Hardware-Matrix auf der Arc/Xe2-Karte.** Der Code ist
+vollständig: `encoder = quicksync` wählt den nativen Encoder, `quicksync_legacy`
+ist der ausdrückliche Rollback. Nichts davon lief bisher auf Intel-Hardware —
+kein einziger Frame. Die Matrix steht in Task 14 des Plans.
 
-Beim Anbinden zu beachten: die Input-Textur ist auf 16 ausgerichtet und damit
-größer als das sichtbare Bild — der Converter muss mit `CropW/CropH` als
-Viewport rendern. `acquire_input_texture_for_render`/
-`cancel_input_texture_for_render` haben dieselbe Semantik wie bei AMF.
+Was beim ersten Lauf zuerst zu prüfen ist, weil es hier nicht verifizierbar war:
+
+1. **Der externe Frame-Allocator.** Fragt die Runtime überhaupt interne Frames an,
+   und ist `D3D11_BIND_DECODER` das richtige Bind-Flag für die NV12/P010-Texturen,
+   die sie dann bekommt? Symptom bei Fehler: `MFXVideoENCODE_Init` scheitert oder
+   die Session liefert nur schwarze Frames.
+2. **Die Dispatcher-Filter** (`AccelerationMode` + `DeviceLUID`) brauchen eine
+   API-2.4+-Runtime mit `MFX_IMPLCAPS_DEVICE_ID_EXTENDED`. Sonst gibt es
+   `MFX_ERR_NOT_FOUND` statt einer Session — bewusst fail-closed.
+3. **Der Read-back-Contract** ist streng. Jeder Parameter, den der Treiber
+   stillschweigend korrigiert, lässt die Session scheitern, mit genauer Angabe im
+   Log (`QSV: the runtime did not honour the requested configuration at ...`).
+   Genau dafür ist er da — aber der erste Lauf auf echter Hardware wird
+   wahrscheinlich ein oder zwei zu strenge Vergleiche zutage fördern.
+4. **RFI** meldet sich selbst ab, wenn `mfxExtEncodedFrameInfo` eine andere
+   Referenz zurückgibt als angefordert. Im Log steht dann `QSV: recovery frame N
+   referenced frame X instead of the requested anchor Y`.
