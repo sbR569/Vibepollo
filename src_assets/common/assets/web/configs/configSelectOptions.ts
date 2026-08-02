@@ -206,6 +206,10 @@ export function getConfigSelectOptions(
       if (platform === 'windows') {
         if (hasNvidia) options.push({ label: 'NVIDIA NVENC', value: 'nvenc' });
         if (hasIntel) options.push({ label: 'Intel QuickSync', value: 'quicksync' });
+        // Explicit rollback to the FFmpeg QSV path — never probed automatically,
+        // so it must stay selectable here.
+        if (hasIntel)
+          options.push({ label: 'Intel QuickSync (legacy FFmpeg)', value: 'quicksync_legacy' });
         if (hasAmd) options.push({ label: 'AMD AMF/VCE', value: 'amdvce' });
         // Explicit rollback to the FFmpeg AMF path — never probed automatically,
         // so it must stay selectable here.

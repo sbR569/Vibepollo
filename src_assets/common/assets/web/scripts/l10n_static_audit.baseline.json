@@ -1,7 +1,7 @@
 {
   "version": 1,
-  "generatedAt": "2026-08-02T20:56:50.258Z",
-  "issueCount": 831,
+  "generatedAt": "2026-08-02T21:12:59.222Z",
+  "issueCount": 832,
   "issues": [
     {
       "fingerprint": "fallback-literal|Troubleshooting.vue||troubleshooting.collect_playnite_logs_desc|Export Vibepollo, Playnite, plugin, and display-helper logs.||",
@@ -344,6 +344,15 @@
       "key": null,
       "value": "Xbox One",
       "message": "Hard-coded UI property \"label\" should use i18n: Xbox One"
+    },
+    {
+      "fingerprint": "hardcoded-ui-prop|configs/configSelectOptions.ts|||Intel QuickSync (legacy FFmpeg)||",
+      "rule": "hardcoded-ui-prop",
+      "file": "configs/configSelectOptions.ts",
+      "locale": null,
+      "key": null,
+      "value": "Intel QuickSync (legacy FFmpeg)",
+      "message": "Hard-coded UI property \"label\" should use i18n: Intel QuickSync (legacy FFmpeg)"
     },
     {
       "fingerprint": "hardcoded-ui-prop|configs/configSelectOptions.ts|||P1 ${presetExtra(1)}||",

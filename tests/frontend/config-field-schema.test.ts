@@ -99,6 +99,21 @@ describe('configFieldSchema', () => {
     expect(field.options?.map(({ value }) => value)).not.toContain('auto');
   });
 
+  test('offers the legacy QSV encoder as an explicit choice', () => {
+    // quicksync_legacy is never probed automatically, so the dropdown is the
+    // only way a user can roll back to the FFmpeg path.
+    const field = getConfigFieldDefinition('encoder', {
+      ...baseContext,
+      metadata: { has_intel_gpu: true, has_nvidia_gpu: false, has_amd_gpu: false },
+      defaultValue: '',
+      currentValue: undefined,
+    });
+
+    const values = field.options?.map(({ value }) => value) ?? [];
+    expect(values).toContain('quicksync');
+    expect(values).toContain('quicksync_legacy');
+  });
+
   test('renders qsv_rate_control as an auto-capable select', () => {
     const field = getConfigFieldDefinition('qsv_rate_control', {
       ...baseContext,
