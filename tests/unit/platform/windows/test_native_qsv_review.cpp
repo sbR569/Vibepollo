@@ -174,6 +174,35 @@ namespace {
            classify_submit_status(MFX_ERR_GPU_HANG) != submit_disposition_e::quarantine;
   }
 
+  bool native_selection_never_routes_to_legacy() {
+    using namespace qsv::lifecycle;
+    // Probing must not make a native failure look like a success by quietly
+    // selecting the FFmpeg path behind the user.
+    const auto probing = encoder_selection_policy(false);
+    const auto explicit_native = encoder_selection_policy(true);
+    return !probing.allow_legacy_fallback && !explicit_native.allow_legacy_fallback &&
+           explicit_native.allow_native;
+  }
+
+  bool preset_maps_onto_the_target_usage_range() {
+    using namespace qsv::lifecycle;
+    // config.cpp already stores 1..7, which is exactly the oneVPL TargetUsage
+    // range (1 = quality, 7 = speed). Out-of-range input clamps rather than
+    // producing an invalid parameter the driver would reject.
+    return target_usage_from_preset(1) == 1 && target_usage_from_preset(4) == 4 &&
+           target_usage_from_preset(7) == 7 && target_usage_from_preset(0) == 4 &&
+           target_usage_from_preset(99) == 7;
+  }
+
+  bool user_controlled_ltr_disables_intra_refresh() {
+    using namespace qsv::lifecycle;
+    const auto without_ltr = resolve_intra_refresh(true, 0);
+    const auto with_ltr = resolve_intra_refresh(true, 2);
+    const auto not_requested = resolve_intra_refresh(false, 0);
+    return without_ltr.enabled && without_ltr.cycle_size == intra_refresh_period_frames - 1 &&
+           !with_ltr.enabled && !not_requested.enabled;
+  }
+
 }  // namespace
 
 #ifdef SUNSHINE_QSV_LIFECYCLE_STANDALONE
@@ -190,7 +219,10 @@ int main() {
              a_synchronous_release_during_submit_frees_the_slot_immediately() &&
              quarantine_is_permanent_for_the_host_lifetime() &&
              rebuilds_are_bounded_and_reset_on_success() &&
-             a_quarantining_status_never_reaches_the_rebuild_budget() ?
+             a_quarantining_status_never_reaches_the_rebuild_budget() &&
+             native_selection_never_routes_to_legacy() &&
+             preset_maps_onto_the_target_usage_range() &&
+             user_controlled_ltr_disables_intra_refresh() ?
            0 :
            1;
 }
@@ -243,6 +275,18 @@ TEST(SunshineNativeQsvReview, RebuildsAreBounded) {
 
 TEST(SunshineNativeQsvReview, QuarantineStatusBypassesRebuildBudget) {
   EXPECT_TRUE(a_quarantining_status_never_reaches_the_rebuild_budget());
+}
+
+TEST(SunshineNativeQsvReview, NativeSelectionNeverRoutesToLegacy) {
+  EXPECT_TRUE(native_selection_never_routes_to_legacy());
+}
+
+TEST(SunshineNativeQsvReview, PresetMapsOntoTargetUsage) {
+  EXPECT_TRUE(preset_maps_onto_the_target_usage_range());
+}
+
+TEST(SunshineNativeQsvReview, UserLtrDisablesIntraRefresh) {
+  EXPECT_TRUE(user_controlled_ltr_disables_intra_refresh());
 }
 
 #endif

@@ -189,4 +189,64 @@ namespace qsv::lifecycle {
     }
   };
 
+  /**
+   * @brief Map the stored qsv_preset value onto a oneVPL TargetUsage.
+   *
+   * config.cpp stores 1..7 already; values outside that range are clamped so an
+   * invalid setting degrades instead of failing Init.
+   */
+  inline constexpr int target_usage_from_preset(int preset) noexcept {
+    if (preset < 1) {
+      return 4;  // balanced default
+    }
+    if (preset > 7) {
+      return 7;
+    }
+    return preset;
+  }
+
+  struct encoder_selection_policy_t {
+    bool allow_native = true;
+    bool allow_legacy_fallback = false;
+  };
+
+  /**
+   * @brief Native QSV and the FFmpeg QSV path are separate, explicit contracts.
+   *
+   * Automatic probing must never make a native feature or initialization failure
+   * look successful by selecting the legacy encoder behind the user.
+   */
+  inline constexpr encoder_selection_policy_t encoder_selection_policy(
+    bool user_selected_native
+  ) noexcept {
+    (void) user_selected_native;
+    return encoder_selection_policy_t {true, false};
+  }
+
+  inline constexpr int intra_refresh_period_frames = 300;
+
+  struct intra_refresh_plan_t {
+    bool enabled = false;
+    int cycle_size = 0;
+    int qp_delta = 0;
+  };
+
+  /**
+   * @brief Resolve the Xbox-compatible intra-refresh cycle.
+   *
+   * User-controlled LTR and intra refresh are mutually exclusive: the reference
+   * structure intra refresh builds is incompatible with externally pinned
+   * long-term references, and a driver honouring only one of the two is
+   * invisible to the read-back contract. The interlock therefore lives here.
+   */
+  inline constexpr intra_refresh_plan_t resolve_intra_refresh(
+    bool client_requested,
+    int max_ltr_frames
+  ) noexcept {
+    if (!client_requested || max_ltr_frames > 0) {
+      return intra_refresh_plan_t {};
+    }
+    return intra_refresh_plan_t {true, intra_refresh_period_frames - 1, 0};
+  }
+
 }  // namespace qsv::lifecycle
