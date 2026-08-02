@@ -19,7 +19,9 @@
 
 #include <algorithm>
 #include <cstring>
+#include <dxgi.h>
 #include <string>
+#include <vector>
 
 namespace qsv {
 
@@ -31,6 +33,31 @@ namespace qsv {
     constexpr const char *IMPL_PROPERTY_NAME = "mfxImplDescription.Impl";
     constexpr const char *ACCEL_MODE_PROPERTY_NAME = "mfxImplDescription.AccelerationMode";
     constexpr const char *CODEC_ID_PROPERTY_NAME = "mfxImplDescription.mfxEncoderDescription.encoder.CodecID";
+    constexpr const char *DEVICE_LUID_PROPERTY_NAME = "mfxExtendedDeviceId.DeviceLUID";
+
+    /**
+     * @brief Whether a codec accepts the AVC-era mfxExtCodingOption buffer.
+     *
+     * mfxExtCodingOption is an AVC/MPEG-2 era buffer - CAVLC and PicTimingSEI
+     * are defined by reference to ISO/IEC 14496-10 sub-clauses. An AV1 encoder
+     * that rejects an unsupported attached buffer answers Query with
+     * MFX_ERR_UNSUPPORTED, which would take the whole session down.
+     */
+    constexpr bool codec_uses_coding_option(int video_format) {
+      return video_format != 2;  // Everything but AV1.
+    }
+
+    /**
+     * @brief Whether a codec carries colour description in mfxExtVideoSignalInfo.
+     *
+     * The buffer is documented for H.264, MPEG-2 and VC-1; HEVC uses the same
+     * VUI syntax and the Intel encoder accepts it. AV1 signals its colour
+     * description through its own bitstream parameters, so the buffer is not
+     * attached there.
+     */
+    constexpr bool codec_uses_video_signal_info(int video_format) {
+      return video_format != 2;  // Everything but AV1.
+    }
 
     /// TargetKbps, MaxKbps, BufferSizeInKB and WinBRCMaxAvgKbps are all mfxU16.
     constexpr int MFX_BRC_FIELD_MAX = 65535;
@@ -66,9 +93,13 @@ namespace qsv {
       mfxExtCodingOption2 coding_option2 {};
       mfxExtCodingOption3 coding_option3 {};
       mfxExtVideoSignalInfo signal_info {};
-      std::array<mfxExtBuffer *, 4> buffers {};
+      std::vector<mfxExtBuffer *> buffers;
 
-      readback_param_t() {
+      /**
+       * @param with_coding_option Mirror the request's mfxExtCodingOption.
+       * @param with_signal_info Mirror the request's mfxExtVideoSignalInfo.
+       */
+      readback_param_t(bool with_coding_option, bool with_signal_info) {
         coding_option.Header.BufferId = MFX_EXTBUFF_CODING_OPTION;
         coding_option.Header.BufferSz = sizeof(coding_option);
         coding_option2.Header.BufferId = MFX_EXTBUFF_CODING_OPTION2;
@@ -78,12 +109,14 @@ namespace qsv {
         signal_info.Header.BufferId = MFX_EXTBUFF_VIDEO_SIGNAL_INFO;
         signal_info.Header.BufferSz = sizeof(signal_info);
 
-        buffers = {
-          reinterpret_cast<mfxExtBuffer *>(&coding_option),
-          reinterpret_cast<mfxExtBuffer *>(&coding_option2),
-          reinterpret_cast<mfxExtBuffer *>(&coding_option3),
-          reinterpret_cast<mfxExtBuffer *>(&signal_info)
-        };
+        if (with_coding_option) {
+          buffers.push_back(reinterpret_cast<mfxExtBuffer *>(&coding_option));
+        }
+        buffers.push_back(reinterpret_cast<mfxExtBuffer *>(&coding_option2));
+        buffers.push_back(reinterpret_cast<mfxExtBuffer *>(&coding_option3));
+        if (with_signal_info) {
+          buffers.push_back(reinterpret_cast<mfxExtBuffer *>(&signal_info));
+        }
         param.ExtParam = buffers.data();
         param.NumExtParam = static_cast<mfxU16>(buffers.size());
       }
@@ -153,6 +186,60 @@ namespace qsv {
       return true;
     }
 
+    /**
+     * @brief Read the DXGI adapter LUID behind a D3D11 device.
+     * @return false when the adapter identity could not be determined.
+     */
+    bool adapter_luid_of(ID3D11Device *device, LUID &luid) {
+      Microsoft::WRL::ComPtr<IDXGIDevice> dxgi_device;
+      if (FAILED(device->QueryInterface(IID_PPV_ARGS(dxgi_device.GetAddressOf())))) {
+        return false;
+      }
+      Microsoft::WRL::ComPtr<IDXGIAdapter> adapter;
+      if (FAILED(dxgi_device->GetAdapter(adapter.GetAddressOf())) || !adapter) {
+        return false;
+      }
+      DXGI_ADAPTER_DESC desc {};
+      if (FAILED(adapter->GetDesc(&desc))) {
+        return false;
+      }
+      luid = desc.AdapterLuid;
+      return true;
+    }
+
+    /**
+     * @brief Constrain implementation selection to one DXGI adapter.
+     *
+     * The dispatcher is otherwise free to hand back any hardware implementation
+     * that can encode the codec. On a host with a discrete Arc next to an Intel
+     * iGPU that is a different GPU than the one the D3D11 input surfaces live
+     * on, which produces a session that cannot see its own input.
+     */
+    bool set_device_luid_property(mfxLoader loader, mfxU8 (&luid_bytes)[8]) {
+      auto config = MFXCreateConfig(loader);
+      if (!config) {
+        BOOST_LOG(error) << "QSV: MFXCreateConfig failed for " << DEVICE_LUID_PROPERTY_NAME;
+        return false;
+      }
+      // The dispatcher keeps a reference to this buffer until the session is
+      // created, so the storage is owned by the caller.
+      mfxVariant variant {};
+      variant.Version.Version = MFX_VARIANT_VERSION;
+      variant.Type = MFX_VARIANT_TYPE_PTR;
+      variant.Data.Ptr = static_cast<mfxHDL>(luid_bytes);
+      const auto status = MFXSetConfigFilterProperty(
+        config,
+        reinterpret_cast<const mfxU8 *>(DEVICE_LUID_PROPERTY_NAME),
+        variant
+      );
+      if (status != MFX_ERR_NONE) {
+        BOOST_LOG(error) << "QSV: MFXSetConfigFilterProperty(" << DEVICE_LUID_PROPERTY_NAME
+                         << ") failed, status " << static_cast<int>(status);
+        return false;
+      }
+      return true;
+    }
+
   }  // namespace
 
   lifecycle::native_runtime_gate_t &runtime_gate() {
@@ -178,6 +265,20 @@ namespace qsv {
       return false;
     }
 
+    // The dispatcher must be pinned to the same GPU the input surfaces live on.
+    // Determining that before MFXLoad keeps the failure attributable.
+    LUID adapter_luid {};
+    if (!adapter_luid_of(device, adapter_luid)) {
+      last_error_string = "could not determine the DXGI adapter behind the D3D11 device";
+      BOOST_LOG(error) << "QSV: could not determine the DXGI adapter of the encode device";
+      return false;
+    }
+    // mfxExtendedDeviceId::DeviceLUID is an mfxU8[8] holding the DXGI LUID.
+    // Lives until MFXCreateSession has consumed the filter.
+    mfxU8 adapter_luid_bytes[8] {};
+    static_assert(sizeof(adapter_luid) == sizeof(adapter_luid_bytes));
+    std::memcpy(adapter_luid_bytes, &adapter_luid, sizeof(adapter_luid_bytes));
+
     // 1. Create the dispatcher loader.
     loader = MFXLoad();
     if (!loader) {
@@ -186,11 +287,13 @@ namespace qsv {
       return false;
     }
 
-    // 2. Constrain the implementation to hardware, D3D11 acceleration and a
-    //    runtime that actually advertises the codec we are about to request.
-    //    Without the codec filter the dispatcher happily returns an
-    //    implementation that fails at Init, which reads as a driver bug.
-    if (!set_u32_property(loader, IMPL_PROPERTY_NAME, MFX_IMPL_TYPE_HARDWARE) || !set_u32_property(loader, ACCEL_MODE_PROPERTY_NAME, MFX_ACCEL_MODE_VIA_D3D11) || !set_u32_property(loader, CODEC_ID_PROPERTY_NAME, codec_id)) {
+    // 2. Constrain the implementation to hardware, D3D11 acceleration, the
+    //    adapter our surfaces live on, and a runtime that actually advertises
+    //    the codec we are about to request. Without the codec filter the
+    //    dispatcher happily returns an implementation that fails at Init, which
+    //    reads as a driver bug; without the LUID filter it may return an
+    //    implementation on a different GPU entirely.
+    if (!set_u32_property(loader, IMPL_PROPERTY_NAME, MFX_IMPL_TYPE_HARDWARE) || !set_u32_property(loader, ACCEL_MODE_PROPERTY_NAME, MFX_ACCEL_MODE_VIA_D3D11) || !set_u32_property(loader, CODEC_ID_PROPERTY_NAME, codec_id) || !set_device_luid_property(loader, adapter_luid_bytes)) {
       last_error_string = "dispatcher filter setup failed";
       MFXUnload(loader);
       loader = nullptr;
@@ -202,7 +305,8 @@ namespace qsv {
     if (status != MFX_ERR_NONE || !session) {
       last_error_string = "MFXCreateSession failed with status " + std::to_string(static_cast<int>(status));
       BOOST_LOG(error) << "QSV: MFXCreateSession failed, status " << static_cast<int>(status)
-                       << " (no hardware implementation for the requested codec)";
+                       << " (no hardware implementation for the requested codec on adapter "
+                       << std::hex << adapter_luid.HighPart << ':' << adapter_luid.LowPart << std::dec << ')';
       session = nullptr;
       MFXUnload(loader);
       loader = nullptr;
@@ -384,24 +488,29 @@ namespace qsv {
       coding_option3.QVBRQuality = static_cast<mfxU16>(std::clamp(*config.qvbr_quality, 1, 51));
     }
 
+    const auto intra_refresh = lifecycle::resolve_intra_refresh(
+      config.intra_refresh_requested,
+      config.max_ltr_frames
+    );
+
     // --- mfxExtCodingOption -------------------------------------------------
     coding_option.Header.BufferId = MFX_EXTBUFF_CODING_OPTION;
     coding_option.Header.BufferSz = sizeof(coding_option);
     if (video_format == 0 && config.cavlc) {
       coding_option.CAVLC = *config.cavlc ? MFX_CODINGOPTION_ON : MFX_CODINGOPTION_OFF;
     }
-    // Neither SEI carries information the Moonlight clients use, and both cost
-    // bits on every frame.
-    coding_option.RecoveryPointSEI = MFX_CODINGOPTION_OFF;
+    if (intra_refresh.enabled) {
+      // The recovery point SEI is emitted at the start of every intra refresh
+      // cycle and carries nothing the Moonlight clients use. The flag is
+      // documented as ignored when intra refresh is off, so requesting it there
+      // would be a request the runtime is entitled not to honour.
+      coding_option.RecoveryPointSEI = MFX_CODINGOPTION_OFF;
+    }
     coding_option.PicTimingSEI = MFX_CODINGOPTION_OFF;
 
     // --- mfxExtCodingOption2 ------------------------------------------------
     coding_option2.Header.BufferId = MFX_EXTBUFF_CODING_OPTION2;
     coding_option2.Header.BufferSz = sizeof(coding_option2);
-    const auto intra_refresh = lifecycle::resolve_intra_refresh(
-      config.intra_refresh_requested,
-      config.max_ltr_frames
-    );
     if (intra_refresh.enabled) {
       coding_option2.IntRefType = MFX_REFRESH_VERTICAL;
       coding_option2.IntRefCycleSize = static_cast<mfxU16>(intra_refresh.cycle_size);
@@ -442,12 +551,18 @@ namespace qsv {
     signal_info.TransferCharacteristics = static_cast<mfxU16>(av_colorspace.transfer_function);
     signal_info.MatrixCoefficients = static_cast<mfxU16>(av_colorspace.matrix);
 
-    ext_buffers = {
-      reinterpret_cast<mfxExtBuffer *>(&coding_option),
-      reinterpret_cast<mfxExtBuffer *>(&coding_option2),
-      reinterpret_cast<mfxExtBuffer *>(&coding_option3),
-      reinterpret_cast<mfxExtBuffer *>(&signal_info)
-    };
+    // Only buffers the codec in play actually accepts are attached. An encoder
+    // that rejects an unknown buffer answers Query with MFX_ERR_UNSUPPORTED,
+    // which would fail the session over a buffer we never needed.
+    ext_buffers.clear();
+    if (codec_uses_coding_option(video_format)) {
+      ext_buffers.push_back(reinterpret_cast<mfxExtBuffer *>(&coding_option));
+    }
+    ext_buffers.push_back(reinterpret_cast<mfxExtBuffer *>(&coding_option2));
+    ext_buffers.push_back(reinterpret_cast<mfxExtBuffer *>(&coding_option3));
+    if (codec_uses_video_signal_info(video_format)) {
+      ext_buffers.push_back(reinterpret_cast<mfxExtBuffer *>(&signal_info));
+    }
     requested_param.ExtParam = ext_buffers.data();
     requested_param.NumExtParam = static_cast<mfxU16>(ext_buffers.size());
 
@@ -486,10 +601,34 @@ namespace qsv {
     check("mfx.TargetUsage", req.TargetUsage, got.TargetUsage, true);
     check("mfx.LowPower", req.LowPower, got.LowPower);
     check("mfx.GopRefDist", req.GopRefDist, got.GopRefDist, true);
+    // GopPicSize = 0 is a request for an unlimited GOP - key frames come from
+    // the client - not an absent request, so it is compared unconditionally.
+    // Same for IdrInterval = 0, which asks for every I frame to be an IDR.
+    check("mfx.GopPicSize", req.GopPicSize, got.GopPicSize, true);
+    check("mfx.IdrInterval", req.IdrInterval, got.IdrInterval, true);
     check("mfx.RateControlMethod", req.RateControlMethod, got.RateControlMethod, true);
-    check("mfx.BRCParamMultiplier", req.BRCParamMultiplier, got.BRCParamMultiplier);
-    check("mfx.TargetKbps", req.TargetKbps, got.TargetKbps);
-    check("mfx.MaxKbps", req.MaxKbps, got.MaxKbps);
+    // BRCParamMultiplier, TargetKbps and MaxKbps only mean anything as a
+    // product: a runtime may legitimately re-decompose the same bitrate into a
+    // different multiplier, and it must also raise the multiplier if its own
+    // BufferSizeInKB would overflow mfxU16. Compare the bitrates themselves.
+    {
+      const long long requested_multiplier = std::max<long long>(1, req.BRCParamMultiplier);
+      const long long returned_multiplier = std::max<long long>(1, got.BRCParamMultiplier);
+      if (req.TargetKbps != 0) {
+        check(
+          "mfx.TargetKbps(*BRCParamMultiplier)",
+          requested_multiplier * req.TargetKbps,
+          returned_multiplier * got.TargetKbps
+        );
+      }
+      if (req.MaxKbps != 0) {
+        check(
+          "mfx.MaxKbps(*BRCParamMultiplier)",
+          requested_multiplier * req.MaxKbps,
+          returned_multiplier * got.MaxKbps
+        );
+      }
+    }
     check("mfx.NumSlice", req.NumSlice, got.NumSlice);
     check("mfx.NumRefFrame", req.NumRefFrame, got.NumRefFrame);
 
@@ -510,13 +649,19 @@ namespace qsv {
     check("FrameInfo.FrameRateExtD", req_frame.FrameRateExtD, got_frame.FrameRateExtD, true);
     check("FrameInfo.PicStruct", req_frame.PicStruct, got_frame.PicStruct, true);
 
-    const auto *returned_co = find_ext_buffer<mfxExtCodingOption>(returned, MFX_EXTBUFF_CODING_OPTION);
-    if (!returned_co) {
-      record("mfxExtCodingOption", 1, 0);
-    } else {
-      check("CO.CAVLC", coding_option.CAVLC, returned_co->CAVLC);
-      check("CO.RecoveryPointSEI", coding_option.RecoveryPointSEI, returned_co->RecoveryPointSEI);
-      check("CO.PicTimingSEI", coding_option.PicTimingSEI, returned_co->PicTimingSEI);
+    // Only the buffers actually attached to the request are expected back, and
+    // within them only the fields that apply to the codec in play.
+    if (codec_uses_coding_option(video_format)) {
+      const auto *returned_co = find_ext_buffer<mfxExtCodingOption>(returned, MFX_EXTBUFF_CODING_OPTION);
+      if (!returned_co) {
+        record("mfxExtCodingOption", 1, 0);
+      } else {
+        if (video_format == 0) {
+          check("CO.CAVLC", coding_option.CAVLC, returned_co->CAVLC);
+        }
+        check("CO.RecoveryPointSEI", coding_option.RecoveryPointSEI, returned_co->RecoveryPointSEI);
+        check("CO.PicTimingSEI", coding_option.PicTimingSEI, returned_co->PicTimingSEI);
+      }
     }
 
     const auto *returned_co2 = find_ext_buffer<mfxExtCodingOption2>(returned, MFX_EXTBUFF_CODING_OPTION2);
@@ -538,7 +683,14 @@ namespace qsv {
     } else {
       check("CO3.ScenarioInfo", coding_option3.ScenarioInfo, returned_co3->ScenarioInfo);
       check("CO3.QVBRQuality", coding_option3.QVBRQuality, returned_co3->QVBRQuality);
-      check("CO3.WinBRCMaxAvgKbps", coding_option3.WinBRCMaxAvgKbps, returned_co3->WinBRCMaxAvgKbps);
+      if (coding_option3.WinBRCMaxAvgKbps != 0) {
+        // Also scaled by BRCParamMultiplier, so compared as a product.
+        check(
+          "CO3.WinBRCMaxAvgKbps(*BRCParamMultiplier)",
+          std::max<long long>(1, req.BRCParamMultiplier) * coding_option3.WinBRCMaxAvgKbps,
+          std::max<long long>(1, got.BRCParamMultiplier) * returned_co3->WinBRCMaxAvgKbps
+        );
+      }
       check("CO3.WinBRCSize", coding_option3.WinBRCSize, returned_co3->WinBRCSize);
       check("CO3.MaxFrameSizeI", coding_option3.MaxFrameSizeI, returned_co3->MaxFrameSizeI);
       check("CO3.MaxFrameSizeP", coding_option3.MaxFrameSizeP, returned_co3->MaxFrameSizeP);
@@ -546,16 +698,18 @@ namespace qsv {
       check("CO3.TargetChromaFormatPlus1", coding_option3.TargetChromaFormatPlus1, returned_co3->TargetChromaFormatPlus1);
     }
 
-    const auto *returned_signal = find_ext_buffer<mfxExtVideoSignalInfo>(returned, MFX_EXTBUFF_VIDEO_SIGNAL_INFO);
-    if (!returned_signal) {
-      record("mfxExtVideoSignalInfo", 1, 0);
-    } else {
-      check("VSI.VideoFormat", signal_info.VideoFormat, returned_signal->VideoFormat, true);
-      check("VSI.VideoFullRange", signal_info.VideoFullRange, returned_signal->VideoFullRange, true);
-      check("VSI.ColourDescriptionPresent", signal_info.ColourDescriptionPresent, returned_signal->ColourDescriptionPresent, true);
-      check("VSI.ColourPrimaries", signal_info.ColourPrimaries, returned_signal->ColourPrimaries, true);
-      check("VSI.TransferCharacteristics", signal_info.TransferCharacteristics, returned_signal->TransferCharacteristics, true);
-      check("VSI.MatrixCoefficients", signal_info.MatrixCoefficients, returned_signal->MatrixCoefficients, true);
+    if (codec_uses_video_signal_info(video_format)) {
+      const auto *returned_signal = find_ext_buffer<mfxExtVideoSignalInfo>(returned, MFX_EXTBUFF_VIDEO_SIGNAL_INFO);
+      if (!returned_signal) {
+        record("mfxExtVideoSignalInfo", 1, 0);
+      } else {
+        check("VSI.VideoFormat", signal_info.VideoFormat, returned_signal->VideoFormat, true);
+        check("VSI.VideoFullRange", signal_info.VideoFullRange, returned_signal->VideoFullRange, true);
+        check("VSI.ColourDescriptionPresent", signal_info.ColourDescriptionPresent, returned_signal->ColourDescriptionPresent, true);
+        check("VSI.ColourPrimaries", signal_info.ColourPrimaries, returned_signal->ColourPrimaries, true);
+        check("VSI.TransferCharacteristics", signal_info.TransferCharacteristics, returned_signal->TransferCharacteristics, true);
+        check("VSI.MatrixCoefficients", signal_info.MatrixCoefficients, returned_signal->MatrixCoefficients, true);
+      }
     }
 
     if (mismatches.empty()) {
@@ -590,7 +744,10 @@ namespace qsv {
 
     // Query: the runtime reports what it would actually use. Anything it
     // changed is a configuration the user did not ask for.
-    readback_param_t corrected;
+    readback_param_t corrected(
+      codec_uses_coding_option(video_format),
+      codec_uses_video_signal_info(video_format)
+    );
     auto status = MFXVideoENCODE_Query(session, &requested_param, &corrected.param);
     if (status != MFX_ERR_NONE) {
       // MFX_WRN_INCOMPATIBLE_VIDEO_PARAM means the runtime rewrote something.
@@ -621,7 +778,10 @@ namespace qsv {
     // Second read-back against the same expectation. A parameter that only
     // drifts once the hardware pipeline is built has to fail exactly like one
     // Query rewrote.
-    readback_param_t actual;
+    readback_param_t actual(
+      codec_uses_coding_option(video_format),
+      codec_uses_video_signal_info(video_format)
+    );
     status = MFXVideoENCODE_GetVideoParam(session, &actual.param);
     if (status != MFX_ERR_NONE) {
       last_error_string = "MFXVideoENCODE_GetVideoParam returned status " + std::to_string(static_cast<int>(status));
