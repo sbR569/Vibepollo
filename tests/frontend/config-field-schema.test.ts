@@ -99,6 +99,57 @@ describe('configFieldSchema', () => {
     expect(field.options?.map(({ value }) => value)).not.toContain('auto');
   });
 
+  test('renders qsv_rate_control as an auto-capable select', () => {
+    const field = getConfigFieldDefinition('qsv_rate_control', {
+      ...baseContext,
+      defaultValue: 'auto',
+      currentValue: undefined,
+    });
+
+    expect(field.kind).toBe('select');
+    expect(field.options?.map(({ value }) => value)).toEqual([
+      'auto',
+      'cbr',
+      'vbr',
+      'qvbr',
+      'icq',
+      'vcm',
+      'cqp',
+    ]);
+  });
+
+  test.each([
+    ['qsv_qvbr_quality', 1, 51],
+    ['qsv_lookahead_depth', 0, 100],
+    ['qsv_ltr_frames', 0, 4],
+    ['qsv_async_depth', 1, 4],
+    ['qsv_max_frame_size_mode', 0, 10],
+    ['qsv_win_brc', 0, 500000],
+  ])('bounds %s to the range the encoder accepts', (settingKey, min, max) => {
+    const field = getConfigFieldDefinition(settingKey as string, {
+      ...baseContext,
+      kind: 'number',
+    });
+
+    expect(field.kind).toBe('number');
+    expect(field.min).toBe(min);
+    expect(field.max).toBe(max);
+  });
+
+  test('offers every qsv_preset option the parser accepts', () => {
+    const field = getConfigFieldDefinition('qsv_preset', {
+      ...baseContext,
+      defaultValue: 'medium',
+      currentValue: undefined,
+    });
+
+    const values = field.options?.map(({ value }) => value) ?? [];
+    // config.cpp accepts veryslow..veryfast; "slowest" is kept as an alias.
+    expect(values).toContain('veryfast');
+    expect(values).toContain('medium');
+    expect(values).toContain('slowest');
+  });
+
   test('exposes every native AMF quality preset', () => {
     const field = getConfigFieldDefinition('amd_quality', {
       ...baseContext,

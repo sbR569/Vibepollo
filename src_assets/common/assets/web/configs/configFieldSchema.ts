@@ -77,6 +77,14 @@ const NUMBER_FIELD_OVERRIDES: Record<string, Partial<ConfigFieldDefinition>> = {
   rtx_hdr_peak_brightness: { min: 400, max: 2000, step: 1, placeholder: '1000' },
   dd_virtual_display_permanent_count: { min: 0, max: 4, step: 1, precision: 0, placeholder: '0' },
   nvenc_vbv_increase: { min: 0, max: 400, placeholder: '0' },
+  // Native QSV encoder. Every one of these leaves the oneVPL default alone at
+  // its placeholder value.
+  qsv_qvbr_quality: { min: 1, max: 51, step: 1, precision: 0, placeholder: '23' },
+  qsv_lookahead_depth: { min: 0, max: 100, step: 1, precision: 0, placeholder: '0' },
+  qsv_ltr_frames: { min: 0, max: 4, step: 1, precision: 0, placeholder: '0' },
+  qsv_async_depth: { min: 1, max: 4, step: 1, precision: 0, placeholder: '1' },
+  qsv_max_frame_size_mode: { min: 0, max: 10, step: 1, precision: 0, placeholder: '0' },
+  qsv_win_brc: { min: 0, max: 500000, step: 1000, precision: 0, placeholder: '0' },
   frame_limiter_fps_limit: { min: 0, max: 1000, step: 0.001, precision: 3, placeholder: '0' },
 };
 

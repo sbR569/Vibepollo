@@ -296,6 +296,18 @@ export function getConfigSelectOptions(
       ];
       return ensureIncludesCurrentValue(options, ctx.currentValue);
     }
+    case 'qsv_rate_control': {
+      const options = [
+        { label: t('_common.auto'), value: 'auto' },
+        { label: t('config.qsv_rate_control_cbr'), value: 'cbr' },
+        { label: t('config.qsv_rate_control_vbr'), value: 'vbr' },
+        { label: t('config.qsv_rate_control_qvbr'), value: 'qvbr' },
+        { label: t('config.qsv_rate_control_icq'), value: 'icq' },
+        { label: t('config.qsv_rate_control_vcm'), value: 'vcm' },
+        { label: t('config.qsv_rate_control_cqp'), value: 'cqp' },
+      ];
+      return ensureIncludesCurrentValue(options, ctx.currentValue);
+    }
     case 'qsv_coder':
     case 'amd_coder':
     case 'vt_coder': {
