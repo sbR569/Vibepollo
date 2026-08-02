@@ -274,8 +274,8 @@ namespace qsv {
       return false;
     }
     // mfxExtendedDeviceId::DeviceLUID is an mfxU8[8] holding the DXGI LUID.
-    // Lives until MFXCreateSession has consumed the filter.
-    mfxU8 adapter_luid_bytes[8] {};
+    // The member storage outlives `loader`, so any later re-enumeration on the
+    // stored loader still reads live memory.
     static_assert(sizeof(adapter_luid) == sizeof(adapter_luid_bytes));
     std::memcpy(adapter_luid_bytes, &adapter_luid, sizeof(adapter_luid_bytes));
 
@@ -506,7 +506,11 @@ namespace qsv {
       // would be a request the runtime is entitled not to honour.
       coding_option.RecoveryPointSEI = MFX_CODINGOPTION_OFF;
     }
-    coding_option.PicTimingSEI = MFX_CODINGOPTION_OFF;
+    if (codec_uses_coding_option(video_format)) {
+      // The picture timing SEI carries nothing the Moonlight clients use and
+      // costs bits on every frame. Only written when the buffer is attached.
+      coding_option.PicTimingSEI = MFX_CODINGOPTION_OFF;
+    }
 
     // --- mfxExtCodingOption2 ------------------------------------------------
     coding_option2.Header.BufferId = MFX_EXTBUFF_CODING_OPTION2;
@@ -601,11 +605,14 @@ namespace qsv {
     check("mfx.TargetUsage", req.TargetUsage, got.TargetUsage, true);
     check("mfx.LowPower", req.LowPower, got.LowPower);
     check("mfx.GopRefDist", req.GopRefDist, got.GopRefDist, true);
-    // GopPicSize = 0 is a request for an unlimited GOP - key frames come from
-    // the client - not an absent request, so it is compared unconditionally.
-    // Same for IdrInterval = 0, which asks for every I frame to be an IDR.
-    check("mfx.GopPicSize", req.GopPicSize, got.GopPicSize, true);
-    check("mfx.IdrInterval", req.IdrInterval, got.IdrInterval, true);
+    // GopPicSize and IdrInterval follow the ordinary zero-means-unspecified
+    // rule. mfxstructures.h:830-831 states it for every mfxInfoMFX field, so
+    // GopPicSize = 0 is an absent request, not a request for an unlimited GOP -
+    // a runtime that resolves a concrete GOP size is within its rights.
+    // mfxstructures.h:905 additionally declares IdrInterval undefined while
+    // GopPicSize is zero, so there is nothing to compare there at all.
+    check("mfx.GopPicSize", req.GopPicSize, got.GopPicSize);
+    check("mfx.IdrInterval", req.IdrInterval, got.IdrInterval);
     check("mfx.RateControlMethod", req.RateControlMethod, got.RateControlMethod, true);
     // BRCParamMultiplier, TargetKbps and MaxKbps only mean anything as a
     // product: a runtime may legitimately re-decompose the same bitrate into a

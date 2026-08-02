@@ -72,6 +72,12 @@ namespace qsv {
     mfxLoader loader = nullptr;
     mfxSession session = nullptr;
 
+    /// DXGI LUID of the adapter the session is pinned to, in the mfxU8[8] form
+    /// mfxExtendedDeviceId::DeviceLUID uses. The dispatcher keeps a raw pointer
+    /// to this while enumerating, so it must outlive `loader`, not the call
+    /// that installs the filter.
+    mfxU8 adapter_luid_bytes[8] {};
+
     mfxVideoParam requested_param {};
     mfxExtCodingOption coding_option {};
     mfxExtCodingOption2 coding_option2 {};
