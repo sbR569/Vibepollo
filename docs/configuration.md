@@ -2658,13 +2658,19 @@ editing the `conf` file in a text editor. Use the examples as reference.
             @endcode</td>
     </tr>
     <tr>
-        <td rowspan="7">Choices</td>
+        <td rowspan="8">Choices</td>
         <td>nvenc</td>
         <td>For NVIDIA graphics cards</td>
     </tr>
     <tr>
         <td>quicksync</td>
-        <td>For Intel graphics cards</td>
+        <td>For Intel graphics cards (native oneVPL encoder)</td>
+    </tr>
+    <tr>
+        <td>quicksync_legacy</td>
+        <td>Explicit rollback to the FFmpeg-based Intel QSV encoder. Never selected automatically —
+            automatic probing and `quicksync` fail closed instead of silently falling back.
+            @note{Applies to Windows only.}</td>
     </tr>
     <tr>
         <td>amdvce</td>
@@ -3262,7 +3268,7 @@ They appear in the Frame Limiter section of the settings UI.
             @endcode</td>
     </tr>
     <tr>
-        <td rowspan="7">Choices</td>
+        <td rowspan="8">Choices</td>
         <td>veryfast</td>
         <td>fastest (lowest quality)</td>
     </tr>
@@ -3289,6 +3295,10 @@ They appear in the Frame Limiter section of the settings UI.
     <tr>
         <td>veryslow</td>
         <td>slowest (best quality)</td>
+    </tr>
+    <tr>
+        <td>slowest</td>
+        <td>alias for veryslow, as offered by the Web UI</td>
     </tr>
 </table>
 
@@ -3351,6 +3361,244 @@ They appear in the Frame Limiter section of the settings UI.
         <td>Example</td>
         <td colspan="2">@code{}
             qsv_slow_hevc = disabled
+            @endcode</td>
+    </tr>
+</table>
+
+### qsv_rate_control
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Bitrate control mode of the native encoder. Leave unset unless the mode is known to be
+            supported by the GPU: an unsupported mode fails encoder startup rather than falling back
+            silently.
+            @note{This option only applies to the native quicksync [encoder](#encoder)
+            (not quicksync_legacy).}
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            auto
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            qsv_rate_control = vbr
+            @endcode</td>
+    </tr>
+    <tr>
+        <td rowspan="7">Choices</td>
+        <td>auto</td>
+        <td>leave the oneVPL default alone</td>
+    </tr>
+    <tr>
+        <td>cbr</td>
+        <td>constant bitrate</td>
+    </tr>
+    <tr>
+        <td>vbr</td>
+        <td>variable bitrate</td>
+    </tr>
+    <tr>
+        <td>qvbr</td>
+        <td>quality-defined variable bitrate, see qsv_qvbr_quality</td>
+    </tr>
+    <tr>
+        <td>icq</td>
+        <td>intelligent constant quality</td>
+    </tr>
+    <tr>
+        <td>vcm</td>
+        <td>video conferencing mode</td>
+    </tr>
+    <tr>
+        <td>cqp</td>
+        <td>constant quantization parameter</td>
+    </tr>
+</table>
+
+### qsv_qvbr_quality
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Target quality of the QVBR rate control mode, from 1 (best) to 51 (worst). Every other
+            rate control mode ignores it.
+            @note{This option only applies to the native quicksync [encoder](#encoder)
+            (not quicksync_legacy).}
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            unset
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Range</td>
+        <td colspan="2">1-51</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            qsv_qvbr_quality = 23
+            @endcode</td>
+    </tr>
+</table>
+
+### qsv_lookahead_depth
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Number of frames the encoder analyses ahead of the one it encodes. Improves quality at a
+            given bitrate and adds exactly that many frames of latency.
+            @note{This option only applies to the native quicksync [encoder](#encoder)
+            (not quicksync_legacy).}
+            @caution{Any value above 0 delays every packet. 0 disables lookahead.}
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            unset
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Range</td>
+        <td colspan="2">0-100</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            qsv_lookahead_depth = 0
+            @endcode</td>
+    </tr>
+</table>
+
+### qsv_ltr_frames
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Number of long-term reference frames the encoder keeps, so packet loss can be repaired by
+            referring back to an older intact frame instead of sending a full key frame. 0 disables
+            reference frame invalidation and recovers with key frames.
+            @note{This option only applies to the native quicksync [encoder](#encoder)
+            (not quicksync_legacy).}
+            @note{Mutually exclusive with the rolling intra refresh some clients request. When a
+            client asks for intra refresh, long-term references are switched off for that session.}
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            0
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Range</td>
+        <td colspan="2">0-4</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            qsv_ltr_frames = 2
+            @endcode</td>
+    </tr>
+</table>
+
+### qsv_async_depth
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Number of frames the encoder may have in flight. 1 keeps the pipeline at a single frame of
+            latency, which is what streaming wants; higher values only help throughput.
+            @note{This option only applies to the native quicksync [encoder](#encoder)
+            (not quicksync_legacy).}
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            1
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Range</td>
+        <td colspan="2">1-4</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            qsv_async_depth = 1
+            @endcode</td>
+    </tr>
+</table>
+
+### qsv_max_frame_size_mode
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Caps a single encoded frame, so a sudden scene change cannot produce a packet that stalls
+            the client for seconds. The value is a number of average frames at the negotiated bitrate
+            and framerate, not a byte count: 2 allows a frame twice the size of an average one.
+            0 disables the cap.
+            @note{This option only applies to the native quicksync [encoder](#encoder)
+            (not quicksync_legacy).}
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            0
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Range</td>
+        <td colspan="2">0-10</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            qsv_max_frame_size_mode = 2
+            @endcode</td>
+    </tr>
+</table>
+
+### qsv_win_brc
+
+<table>
+    <tr>
+        <td>Description</td>
+        <td colspan="2">
+            Upper bound in kbps for the average bitrate over a one second window. Limits bursts a
+            fixed network path cannot carry. 0 disables it.
+            @note{This option only applies to the native quicksync [encoder](#encoder)
+            (not quicksync_legacy).}
+        </td>
+    </tr>
+    <tr>
+        <td>Default</td>
+        <td colspan="2">@code{}
+            0
+            @endcode</td>
+    </tr>
+    <tr>
+        <td>Example</td>
+        <td colspan="2">@code{}
+            qsv_win_brc = 30000
             @endcode</td>
     </tr>
 </table>
