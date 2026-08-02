@@ -18,7 +18,9 @@
 - Read-back-Contract: jeder angeforderte Parameter wird nach `Query` und nach `Init` gegengeprüft. Abweichung ⇒ Fehler, niemals stilles Weiterstreamen.
 - Fail-closed: eine explizite `quicksync`-Wahl fällt nie automatisch auf `quicksync_legacy` zurück.
 - Encoder-Flags des nativen Pfads: `PARALLEL_ENCODING | REF_FRAMES_INVALIDATION | YUV444_SUPPORT | ASYNC_TEARDOWN`.
-- Formatierung: `python scripts/update_clang_format.py` vor jedem Commit mit C++-Änderungen.
+- Formatierung: **niemals `python scripts/update_clang_format.py` ausführen.** Das Skript formatiert den gesamten Baum unter `src/`, `tests/` und `tools/` und schreibt dabei tausende Zeilen fremden Codes um (gemessen: `src/amf/amf_d3d11.cpp` 1371 Zeilen, `src/amf/amf_lifecycle.h` 351). Stattdessen ausschließlich die selbst angelegten oder geänderten Dateien formatieren:
+  `PATH="/c/msys64/ucrt64/bin:$PATH" clang-format -i <deine-dateien>`
+  Verwendet wird clang-format 22.1.4 aus `mingw-w64-ucrt-x86_64-clang-tools-extra`. Es lässt die bestehenden QSV-Dateien unverändert, ist für diese also kanonisch.
 - Commits: Conventional Commits mit Scope `qsv`.
 - Lokalisierung: nur `en.json` von Hand pflegen, übrige Locales kommen über CrowdIn.
 - Referenz-Spec: `docs/superpowers/specs/2026-08-02-intel-qsv-native-encoder-design.md`.
@@ -321,7 +323,7 @@ Erwartet: kompiliert, `exit=0`.
 - [ ] **Step 5: Commit**
 
 ```bash
-python scripts/update_clang_format.py
+PATH="/c/msys64/ucrt64/bin:$PATH" clang-format -i src/qsv/*.h src/qsv/*.cpp tests/unit/platform/windows/test_native_qsv_review.cpp 2>/dev/null || true
 git add src/qsv/qsv_lifecycle.h tests/unit/platform/windows/test_native_qsv_review.cpp
 git commit -m "feat(qsv): add status classification and bounded submit retry"
 ```
@@ -494,7 +496,7 @@ Erwartet: `exit=0`.
 - [ ] **Step 5: Commit**
 
 ```bash
-python scripts/update_clang_format.py
+PATH="/c/msys64/ucrt64/bin:$PATH" clang-format -i src/qsv/*.h src/qsv/*.cpp tests/unit/platform/windows/test_native_qsv_review.cpp 2>/dev/null || true
 git add src/qsv/qsv_lifecycle.h tests/unit/platform/windows/test_native_qsv_review.cpp
 git commit -m "feat(qsv): generation-tag input surface slots against stale releases"
 ```
@@ -654,7 +656,7 @@ Erwartet: `exit=0`.
 - [ ] **Step 5: Commit**
 
 ```bash
-python scripts/update_clang_format.py
+PATH="/c/msys64/ucrt64/bin:$PATH" clang-format -i src/qsv/*.h src/qsv/*.cpp tests/unit/platform/windows/test_native_qsv_review.cpp 2>/dev/null || true
 git add src/qsv/qsv_lifecycle.h tests/unit/platform/windows/test_native_qsv_review.cpp
 git commit -m "feat(qsv): bound session rebuilds and make quarantine permanent"
 ```
@@ -822,7 +824,7 @@ Erwartet: `exit=0`.
 - [ ] **Step 5: Commit**
 
 ```bash
-python scripts/update_clang_format.py
+PATH="/c/msys64/ucrt64/bin:$PATH" clang-format -i src/qsv/*.h src/qsv/*.cpp tests/unit/platform/windows/test_native_qsv_review.cpp 2>/dev/null || true
 git add src/qsv/qsv_lifecycle.h tests/unit/platform/windows/test_native_qsv_review.cpp
 git commit -m "feat(qsv): add preset mapping, selection policy and intra-refresh interlock"
 ```
@@ -1107,7 +1109,7 @@ Erwartet: keine Ausgabe. `qsv_encoder.h` wird hier **nicht** einzeln geprüft �
 - [ ] **Step 5: Commit**
 
 ```bash
-python scripts/update_clang_format.py
+PATH="/c/msys64/ucrt64/bin:$PATH" clang-format -i src/qsv/*.h src/qsv/*.cpp tests/unit/platform/windows/test_native_qsv_review.cpp 2>/dev/null || true
 git add src/qsv/qsv_config.h src/qsv/qsv_encoded_frame.h src/qsv/qsv_encoder.h
 git commit -m "feat(qsv): add native encoder config, frame types and interface"
 ```
@@ -1313,7 +1315,7 @@ Erwartet: erfolgreicher Build. `-DBUILD_WERROR=ON` entspricht CI; ungenutzte Par
 - [ ] **Step 5: Commit**
 
 ```bash
-python scripts/update_clang_format.py
+PATH="/c/msys64/ucrt64/bin:$PATH" clang-format -i src/qsv/*.h src/qsv/*.cpp tests/unit/platform/windows/test_native_qsv_review.cpp 2>/dev/null || true
 git add src/qsv/qsv_d3d11.h src/qsv/qsv_d3d11.cpp cmake/compile_definitions/windows.cmake
 git commit -m "feat(qsv): create verified oneVPL sessions with D3D11 handles"
 ```
@@ -1404,7 +1406,7 @@ Erwartet: erfolgreicher Build ohne Warnungen.
 - [ ] **Step 5: Commit**
 
 ```bash
-python scripts/update_clang_format.py
+PATH="/c/msys64/ucrt64/bin:$PATH" clang-format -i src/qsv/*.h src/qsv/*.cpp tests/unit/platform/windows/test_native_qsv_review.cpp 2>/dev/null || true
 git add src/qsv/qsv_d3d11.cpp tests/unit/platform/windows/test_native_qsv_review.cpp
 git commit -m "feat(qsv): add zero-copy surface pool and asynchronous encode loop"
 ```
@@ -1444,7 +1446,7 @@ cmake --build build --target sunshine -j
 - [ ] **Step 3: Commit**
 
 ```bash
-python scripts/update_clang_format.py
+PATH="/c/msys64/ucrt64/bin:$PATH" clang-format -i src/qsv/*.h src/qsv/*.cpp tests/unit/platform/windows/test_native_qsv_review.cpp 2>/dev/null || true
 git add src/qsv/qsv_d3d11.h src/qsv/qsv_d3d11.cpp
 git commit -m "feat(qsv): add reference-frame invalidation, HDR metadata and dynamic bitrate"
 ```
@@ -1537,7 +1539,7 @@ Erwartet: erfolgreicher Build.
 - [ ] **Step 5: Commit**
 
 ```bash
-python scripts/update_clang_format.py
+PATH="/c/msys64/ucrt64/bin:$PATH" clang-format -i src/qsv/*.h src/qsv/*.cpp tests/unit/platform/windows/test_native_qsv_review.cpp 2>/dev/null || true
 git add src/platform/common.h src/platform/windows/display.h src/platform/windows/display_vram.cpp
 git commit -m "feat(qsv): wire the native encoder into the D3D11 display backend"
 ```
@@ -1661,7 +1663,7 @@ Erwartet: Build erfolgreich. Ein vollständiger Funktionstest erfolgt in Task 14
 - [ ] **Step 6: Commit**
 
 ```bash
-python scripts/update_clang_format.py
+PATH="/c/msys64/ucrt64/bin:$PATH" clang-format -i src/qsv/*.h src/qsv/*.cpp tests/unit/platform/windows/test_native_qsv_review.cpp 2>/dev/null || true
 git add src/video.h src/video.cpp
 git commit -m "feat(qsv): register the native encoder and demote the avcodec path to legacy"
 ```
@@ -1739,7 +1741,7 @@ cmake --build build --target sunshine -j
 - [ ] **Step 5: Commit**
 
 ```bash
-python scripts/update_clang_format.py
+PATH="/c/msys64/ucrt64/bin:$PATH" clang-format -i src/qsv/*.h src/qsv/*.cpp tests/unit/platform/windows/test_native_qsv_review.cpp 2>/dev/null || true
 git add src/config.h src/config.cpp
 git commit -m "feat(qsv): add native encoder settings and fix the slowest preset alias"
 ```
