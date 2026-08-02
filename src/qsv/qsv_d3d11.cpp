@@ -659,6 +659,15 @@ namespace qsv {
     if (client_config.numRefFrames > 0) {
       requested_param.mfx.NumRefFrame = static_cast<mfxU16>(client_config.numRefFrames);
     }
+    if (config.max_ltr_frames > 0) {
+      // Every long-term anchor occupies a reference slot, and one short-term
+      // slot has to remain for ordinary prediction.
+      const auto ltr_slots = static_cast<mfxU16>(std::min(config.max_ltr_frames, MAX_LTR_SLOTS));
+      requested_param.mfx.NumRefFrame = std::max<mfxU16>(
+        requested_param.mfx.NumRefFrame,
+        static_cast<mfxU16>(ltr_slots + 1)
+      );
+    }
 
     // --- Rate control -------------------------------------------------------
     const auto rate_control = static_cast<mfxU16>(config.rate_control.value_or(MFX_RATECONTROL_VBR));
@@ -935,6 +944,71 @@ namespace qsv {
     return false;
   }
 
+  bool qsv_d3d11::probe_ref_frame_invalidation_support() {
+    // Query mode 1, as mfxstructures.h prescribes for both buffers: attach the
+    // buffer, run Query, and see what survives.
+    const auto query_with = [&](mfxExtBuffer *extra_in, mfxExtBuffer *extra_out) {
+      auto in_buffers = ext_buffers;
+      in_buffers.push_back(extra_in);
+
+      mfxVideoParam probe = requested_param;
+      probe.ExtParam = in_buffers.data();
+      probe.NumExtParam = static_cast<mfxU16>(in_buffers.size());
+
+      readback_param_t out(
+        codec_uses_coding_option(video_format),
+        codec_uses_video_signal_info(video_format)
+      );
+      out.buffers.push_back(extra_out);
+      out.param.ExtParam = out.buffers.data();
+      out.param.NumExtParam = static_cast<mfxU16>(out.buffers.size());
+
+      return MFXVideoENCODE_Query(session, &probe, &out.param);
+    };
+
+    mfxExtAVCRefListCtrl ref_list_in {};
+    ref_list_in.Header.BufferId = MFX_EXTBUFF_AVC_REFLIST_CTRL;
+    ref_list_in.Header.BufferSz = sizeof(ref_list_in);
+    // The one field that decides whether RFI is possible: without explicit
+    // long-term indices there is no anchor to fall back to.
+    ref_list_in.ApplyLongTermIdx = 1;
+
+    mfxExtAVCRefListCtrl ref_list_out {};
+    ref_list_out.Header.BufferId = MFX_EXTBUFF_AVC_REFLIST_CTRL;
+    ref_list_out.Header.BufferSz = sizeof(ref_list_out);
+
+    const auto ref_list_status = query_with(
+      reinterpret_cast<mfxExtBuffer *>(&ref_list_in),
+      reinterpret_cast<mfxExtBuffer *>(&ref_list_out)
+    );
+    if (ref_list_status != MFX_ERR_NONE || ref_list_out.ApplyLongTermIdx == 0) {
+      BOOST_LOG(warning) << "QSV: the runtime does not support application-assigned long-term "
+                            "references (Query status "
+                         << static_cast<int>(ref_list_status)
+                         << "); reference frame invalidation is unavailable";
+      return false;
+    }
+
+    mfxExtAVCEncodedFrameInfo info_in {};
+    info_in.Header.BufferId = MFX_EXTBUFF_ENCODED_FRAME_INFO;
+    info_in.Header.BufferSz = sizeof(info_in);
+    mfxExtAVCEncodedFrameInfo info_out {};
+    info_out.Header.BufferId = MFX_EXTBUFF_ENCODED_FRAME_INFO;
+    info_out.Header.BufferSz = sizeof(info_out);
+
+    encoded_frame_info_supported = query_with(
+                                     reinterpret_cast<mfxExtBuffer *>(&info_in),
+                                     reinterpret_cast<mfxExtBuffer *>(&info_out)
+                                   ) == MFX_ERR_NONE;
+    if (!encoded_frame_info_supported) {
+      // RFI still works, but a recovery frame that silently referenced the
+      // wrong picture can no longer be detected.
+      BOOST_LOG(warning) << "QSV: the runtime does not report mfxExtEncodedFrameInfo; "
+                            "recovery frames cannot be verified against the requested anchor";
+    }
+    return true;
+  }
+
   bool qsv_d3d11::create_encoder(
     const qsv_config &config,
     const video::config_t &client_config,
@@ -961,6 +1035,23 @@ namespace qsv {
       destroy_encoder();
       return false;
     }
+
+    // Reference frame invalidation is only armed when the runtime confirms it
+    // can honour explicit long-term indices; otherwise the caller recovers with
+    // an IDR, which every runtime can do.
+    effective_ltr_slots = config.max_ltr_frames > 0 ?
+                            std::min(config.max_ltr_frames, MAX_LTR_SLOTS) :
+                            0;
+    rfi_enabled = effective_ltr_slots > 0 && probe_ref_frame_invalidation_support();
+    if (!rfi_enabled) {
+      effective_ltr_slots = 0;
+      encoded_frame_info_supported = false;
+    }
+    rfi_pending = false;
+    current_ltr_slot = 0;
+    last_rfi_ltr_index = 0;
+    ltr_slots_valid.fill(false);
+    ltr_slot_frame_index.fill(0);
 
     // Query: the runtime reports what it would actually use. Anything it
     // changed is a configuration the user did not ask for.
@@ -1027,6 +1118,17 @@ namespace qsv {
       output_fatal = false;
       drain_requested = false;
       drain_complete = false;
+
+      mastering_display = {};
+      mastering_display.Header.BufferId = MFX_EXTBUFF_MASTERING_DISPLAY_COLOUR_VOLUME;
+      mastering_display.Header.BufferSz = sizeof(mastering_display);
+      mastering_display.InsertPayloadToggle = MFX_PAYLOAD_OFF;
+      content_light_level = {};
+      content_light_level.Header.BufferId = MFX_EXTBUFF_CONTENT_LIGHT_LEVEL_INFO;
+      content_light_level.Header.BufferSz = sizeof(content_light_level);
+      content_light_level.InsertPayloadToggle = MFX_PAYLOAD_OFF;
+      hdr_metadata_valid = false;
+      hdr_metadata_pending = false;
     }
 
     if (!allocate_input_surfaces() || !allocate_output_tasks(actual.param)) {
@@ -1146,6 +1248,10 @@ namespace qsv {
         task.bitstream.DataOffset = 0;
         task.bitstream.DataLength = 0;
         task.bitstream.FrameType = 0;
+        task.bitstream.ExtParam = nullptr;
+        task.bitstream.NumExtParam = 0;
+        task.expects_ltr_anchor = false;
+        task.after_ref_frame_invalidation = false;
         return index;
       }
     }
@@ -1290,6 +1396,127 @@ namespace qsv {
       ctrl.FrameType = static_cast<mfxU16>(MFX_FRAMETYPE_I | MFX_FRAMETYPE_IDR | MFX_FRAMETYPE_REF);
     }
 
+    // The recovery plan is decided under the lock and only committed once the
+    // submission was accepted, so a dropped frame cannot consume an anchor.
+    int ltr_slot_to_mark = -1;
+    int next_ltr_slot = 0;
+    int anchor_ltr_index = -1;
+    uint64_t anchor_frame_index = 0;
+    bool reset_ltr_cache_on_accept = false;
+    bool attach_hdr_payload = false;
+    {
+      std::lock_guard lock(state_mutex);
+      next_ltr_slot = current_ltr_slot;
+      if (rfi_enabled && effective_ltr_slots > 0) {
+        if (force_idr) {
+          // An IDR invalidates every anchor and becomes the new baseline in
+          // slot 0, which no periodic mark ever overwrites.
+          reset_ltr_cache_on_accept = true;
+          ltr_slot_to_mark = 0;
+          next_ltr_slot = effective_ltr_slots > 1 ? 1 : 0;
+        } else if (rfi_pending) {
+          anchor_ltr_index = last_rfi_ltr_index;
+          anchor_frame_index = ltr_slot_frame_index[anchor_ltr_index];
+        } else if ((frame_index % LTR_MARK_INTERVAL) == 0) {
+          ltr_slot_to_mark = current_ltr_slot;
+          if (effective_ltr_slots > 1) {
+            next_ltr_slot = current_ltr_slot + 1;
+            if (next_ltr_slot >= effective_ltr_slots) {
+              next_ltr_slot = 1;
+            }
+          }
+        }
+      }
+      // HDR payloads ride on IDR frames, plus the first frame after a metadata
+      // change so a live update does not wait for the next key frame.
+      attach_hdr_payload = hdr_metadata_valid && (force_idr || hdr_metadata_pending);
+    }
+
+    mfxExtAVCRefListCtrl ref_list_ctrl {};
+    std::array<mfxExtBuffer *, 3> ctrl_buffers {};
+    mfxU16 ctrl_buffer_count = 0;
+
+    if (ltr_slot_to_mark >= 0 || anchor_ltr_index >= 0) {
+      ref_list_ctrl.Header.BufferId = MFX_EXTBUFF_AVC_REFLIST_CTRL;
+      ref_list_ctrl.Header.BufferSz = sizeof(ref_list_ctrl);
+      ref_list_ctrl.ApplyLongTermIdx = 1;
+      for (auto &entry : ref_list_ctrl.PreferredRefList) {
+        entry.FrameOrder = static_cast<mfxU32>(MFX_FRAMEORDER_UNKNOWN);
+      }
+      for (auto &entry : ref_list_ctrl.RejectedRefList) {
+        entry.FrameOrder = static_cast<mfxU32>(MFX_FRAMEORDER_UNKNOWN);
+      }
+      for (auto &entry : ref_list_ctrl.LongTermRefList) {
+        entry.FrameOrder = static_cast<mfxU32>(MFX_FRAMEORDER_UNKNOWN);
+      }
+
+      if (ltr_slot_to_mark >= 0) {
+        ref_list_ctrl.LongTermRefList[0].FrameOrder = static_cast<mfxU32>(frame_index);
+        ref_list_ctrl.LongTermRefList[0].LongTermIdx = static_cast<mfxU16>(ltr_slot_to_mark);
+      }
+      if (anchor_ltr_index >= 0) {
+        ref_list_ctrl.PreferredRefList[0].FrameOrder = static_cast<mfxU32>(anchor_frame_index);
+        ref_list_ctrl.PreferredRefList[0].LongTermIdx = static_cast<mfxU16>(anchor_ltr_index);
+        // Everything the client reported as lost, plus every frame since, is
+        // taken out of the reference structure.
+        std::size_t rejected = 0;
+        std::lock_guard lock(state_mutex);
+        for (int index = 0; index < effective_ltr_slots && rejected < std::size(ref_list_ctrl.RejectedRefList); ++index) {
+          if (index == anchor_ltr_index || ltr_slots_valid[index]) {
+            continue;
+          }
+          if (ltr_slot_frame_index[index] == 0) {
+            // Never marked. Frame order 0 belongs to the very first IDR, and
+            // rejecting that by accident would take out the baseline.
+            continue;
+          }
+          ref_list_ctrl.RejectedRefList[rejected].FrameOrder =
+            static_cast<mfxU32>(ltr_slot_frame_index[index]);
+          ref_list_ctrl.RejectedRefList[rejected].LongTermIdx = static_cast<mfxU16>(index);
+          ++rejected;
+        }
+      }
+      ctrl_buffers[ctrl_buffer_count++] = reinterpret_cast<mfxExtBuffer *>(&ref_list_ctrl);
+    }
+
+    // Copies, so a set_hdr_metadata from another thread cannot rewrite a
+    // payload the runtime is reading. Only attached for HEVC and AV1, the two
+    // codecs mfxstructures.h documents these buffers for.
+    mfxExtMasteringDisplayColourVolume frame_mastering_display {};
+    mfxExtContentLightLevelInfo frame_content_light_level {};
+    if (attach_hdr_payload) {
+      {
+        std::lock_guard lock(state_mutex);
+        frame_mastering_display = mastering_display;
+        frame_content_light_level = content_light_level;
+      }
+      ctrl_buffers[ctrl_buffer_count++] = reinterpret_cast<mfxExtBuffer *>(&frame_mastering_display);
+      ctrl_buffers[ctrl_buffer_count++] = reinterpret_cast<mfxExtBuffer *>(&frame_content_light_level);
+    }
+
+    if (ctrl_buffer_count > 0) {
+      ctrl.ExtParam = ctrl_buffers.data();
+      ctrl.NumExtParam = ctrl_buffer_count;
+    }
+
+    // The reported reference list is only readable when the runtime supports
+    // the buffer, and it is only interesting for a recovery frame.
+    task.expects_ltr_anchor = false;
+    task.after_ref_frame_invalidation = anchor_ltr_index >= 0;
+    task.bitstream.ExtParam = nullptr;
+    task.bitstream.NumExtParam = 0;
+    if (encoded_frame_info_supported && anchor_ltr_index >= 0) {
+      task.encoded_info = {};
+      task.encoded_info.Header.BufferId = MFX_EXTBUFF_ENCODED_FRAME_INFO;
+      task.encoded_info.Header.BufferSz = sizeof(task.encoded_info);
+      task.bitstream_ext[0] = reinterpret_cast<mfxExtBuffer *>(&task.encoded_info);
+      task.bitstream.ExtParam = task.bitstream_ext.data();
+      task.bitstream.NumExtParam = 1;
+      task.expects_ltr_anchor = true;
+      task.expected_anchor_frame = anchor_frame_index;
+      task.expected_anchor_ltr_index = anchor_ltr_index;
+    }
+
     const auto status = lifecycle::submit_with_bounded_retry(
       [&]() {
         return MFXVideoENCODE_EncodeFrameAsync(
@@ -1329,6 +1556,23 @@ namespace qsv {
         }
         ++accepted_input_count;
         last_submitted_frame_index = frame_index;
+
+        // Recovery state is committed only now: a submission the driver
+        // refused must not consume an anchor or clear a pending RFI.
+        if (reset_ltr_cache_on_accept) {
+          ltr_slots_valid.fill(false);
+          ltr_slot_frame_index.fill(0);
+          rfi_pending = false;
+        }
+        if (ltr_slot_to_mark >= 0) {
+          ltr_slots_valid[ltr_slot_to_mark] = true;
+          ltr_slot_frame_index[ltr_slot_to_mark] = frame_index;
+          current_ltr_slot = next_ltr_slot;
+        }
+        if (anchor_ltr_index >= 0) {
+          rfi_pending = false;
+        }
+
         if (disposition == lifecycle::submit_disposition_e::accepted && task.sync_point) {
           task.frame_index = frame_index;
           task.slot_index = slot_index;
@@ -1341,6 +1585,10 @@ namespace qsv {
         reclaim_released_input_slots_locked();
         collect_completed_outputs_locked(result.frames);
         result.fatal = output_fatal;
+      }
+      if (attach_hdr_payload) {
+        std::lock_guard lock(state_mutex);
+        hdr_metadata_pending = false;
       }
       result.input_accepted = true;
       result.input_accepted_at = std::chrono::steady_clock::now();
@@ -1492,22 +1740,176 @@ namespace qsv {
   }
 
   bool qsv_d3d11::invalidate_ref_frames(uint64_t first_frame, uint64_t last_frame) {
-    // Task 9: long-term reference invalidation.
-    (void) first_frame;
-    (void) last_frame;
-    return false;
+    std::lock_guard lock(state_mutex);
+    if (!session || !rfi_enabled || effective_ltr_slots <= 0 || output_fatal) {
+      return false;
+    }
+
+    // The anchor has to predate the corrupted range, otherwise the recovery
+    // frame predicts from a picture the client never decoded correctly.
+    int best_ltr = -1;
+    uint64_t best_frame = 0;
+    for (int index = 0; index < effective_ltr_slots; ++index) {
+      if (!ltr_slots_valid[index] || ltr_slot_frame_index[index] >= first_frame) {
+        continue;
+      }
+      if (best_ltr < 0 || ltr_slot_frame_index[index] > best_frame) {
+        best_ltr = index;
+        best_frame = ltr_slot_frame_index[index];
+      }
+    }
+    if (best_ltr < 0) {
+      BOOST_LOG(warning) << "QSV: no long-term reference older than frame " << first_frame
+                         << "; recovery needs an IDR";
+      return false;
+    }
+
+    // Loss feedback arrives after newer frames were already submitted, and
+    // those can depend transitively on the loss. Everything from the reported
+    // range through the newest submission is dropped.
+    const auto effective_last_frame = std::max(last_frame, last_submitted_frame_index);
+    for (int index = 0; index < effective_ltr_slots; ++index) {
+      if (ltr_slots_valid[index] && ltr_slot_frame_index[index] >= first_frame && ltr_slot_frame_index[index] <= effective_last_frame) {
+        ltr_slots_valid[index] = false;
+      }
+    }
+
+    last_rfi_ltr_index = best_ltr;
+    rfi_pending = true;
+    BOOST_LOG(info) << "QSV: reference frame invalidation pending, anchor is long-term index "
+                    << best_ltr << " (frame " << best_frame << ") for invalidated frames "
+                    << first_frame << '-' << effective_last_frame;
+    return true;
   }
 
   bool qsv_d3d11::set_bitrate(int bitrate_kbps) {
-    // Task 9: dynamic bitrate through MFXVideoENCODE_Reset.
-    (void) bitrate_kbps;
-    return false;
+    if (!session || bitrate_kbps <= 0) {
+      return false;
+    }
+    if (requested_param.mfx.RateControlMethod == MFX_RATECONTROL_CQP) {
+      // Constant QP has no bitrate to move.
+      return false;
+    }
+
+    // MFXVideoENCODE_Reset expects every cached frame to have been retrieved;
+    // a reset with output still in flight may insert an IDR on its own.
+    {
+      std::unique_lock lock(state_mutex);
+      if (output_fatal) {
+        return false;
+      }
+      state_cv.wait_for(lock, driver_wait_budget(current_config.framerate) * 4, [&]() {
+        return output_fatal || in_flight_tasks.empty();
+      });
+      if (output_fatal || !in_flight_tasks.empty()) {
+        BOOST_LOG(warning) << "QSV: bitrate change skipped, encoded output is still in flight";
+        return false;
+      }
+    }
+
+    const auto previous = requested_param.mfx;
+    const auto previous_window_kbps = coding_option3.WinBRCMaxAvgKbps;
+    const int window_kbps = coding_option3.WinBRCMaxAvgKbps > 0 ?
+                              coding_option3.WinBRCMaxAvgKbps * std::max<int>(1, previous.BRCParamMultiplier) :
+                              0;
+    const int largest_kbps = std::max(bitrate_kbps, window_kbps);
+    const int multiplier = (largest_kbps + MFX_BRC_FIELD_MAX - 1) / MFX_BRC_FIELD_MAX;
+    const int divisor = std::max(1, multiplier);
+    const auto scale = [divisor](int kbps) {
+      return static_cast<mfxU16>(std::clamp((kbps + divisor - 1) / divisor, 1, MFX_BRC_FIELD_MAX));
+    };
+
+    requested_param.mfx.BRCParamMultiplier = multiplier > 1 ? static_cast<mfxU16>(multiplier) : 0;
+    requested_param.mfx.TargetKbps = scale(bitrate_kbps);
+    requested_param.mfx.MaxKbps = scale(bitrate_kbps);
+    if (window_kbps > 0) {
+      coding_option3.WinBRCMaxAvgKbps = scale(window_kbps);
+    }
+
+    mfxExtEncoderResetOption reset_option {};
+    reset_option.Header.BufferId = MFX_EXTBUFF_ENCODER_RESET_OPTION;
+    reset_option.Header.BufferSz = sizeof(reset_option);
+    // A bitrate change must not restart the sequence: a new IDR here would be
+    // a visible hitch on every bandwidth adjustment.
+    reset_option.StartNewSequence = MFX_CODINGOPTION_OFF;
+
+    auto reset_buffers = ext_buffers;
+    reset_buffers.push_back(reinterpret_cast<mfxExtBuffer *>(&reset_option));
+    requested_param.ExtParam = reset_buffers.data();
+    requested_param.NumExtParam = static_cast<mfxU16>(reset_buffers.size());
+
+    const auto status = MFXVideoENCODE_Reset(session, &requested_param);
+
+    // Restore the buffer list the read-back contract compares against.
+    requested_param.ExtParam = ext_buffers.data();
+    requested_param.NumExtParam = static_cast<mfxU16>(ext_buffers.size());
+
+    if (status != MFX_ERR_NONE) {
+      BOOST_LOG(warning) << "QSV: MFXVideoENCODE_Reset for a bitrate change returned status "
+                         << static_cast<int>(status) << "; keeping the previous bitrate";
+      requested_param.mfx = previous;
+      coding_option3.WinBRCMaxAvgKbps = previous_window_kbps;
+      return false;
+    }
+
+    // The read-back contract holds after a reset too.
+    readback_param_t actual(
+      codec_uses_coding_option(video_format),
+      codec_uses_video_signal_info(video_format)
+    );
+    if (MFXVideoENCODE_GetVideoParam(session, &actual.param) != MFX_ERR_NONE || !verify_requested_parameters(actual.param, "reset")) {
+      BOOST_LOG(error) << "QSV: the runtime did not honour the bitrate change; failing the session";
+      {
+        std::lock_guard lock(state_mutex);
+        output_fatal = true;
+      }
+      state_cv.notify_all();
+      return false;
+    }
+
+    BOOST_LOG(info) << "QSV: bitrate changed to " << bitrate_kbps << " kbps";
+    return true;
   }
 
   bool qsv_d3d11::set_hdr_metadata(const std::optional<qsv_hdr_metadata> &metadata) {
-    // Task 9: mfxExtMasteringDisplayColourVolume / mfxExtContentLightLevelInfo.
-    (void) metadata;
-    return false;
+    if (!session) {
+      return false;
+    }
+    // mfxstructures.h documents both payload buffers for HEVC and AV1 only.
+    if (video_format == 0) {
+      return false;
+    }
+
+    std::lock_guard lock(state_mutex);
+    if (!metadata) {
+      mastering_display.InsertPayloadToggle = MFX_PAYLOAD_OFF;
+      content_light_level.InsertPayloadToggle = MFX_PAYLOAD_OFF;
+      hdr_metadata_valid = false;
+      hdr_metadata_pending = false;
+      return true;
+    }
+
+    mastering_display.InsertPayloadToggle = MFX_PAYLOAD_IDR;
+    for (int index = 0; index < 3; ++index) {
+      mastering_display.DisplayPrimariesX[index] = metadata->displayPrimaries[index].x;
+      mastering_display.DisplayPrimariesY[index] = metadata->displayPrimaries[index].y;
+    }
+    mastering_display.WhitePointX = metadata->whitePoint.x;
+    mastering_display.WhitePointY = metadata->whitePoint.y;
+    // MaxDisplayMasteringLuminance is in candela per square metre, the minimum
+    // in 1/10000th of one - exactly the units qsv_hdr_metadata carries.
+    mastering_display.MaxDisplayMasteringLuminance = metadata->maxDisplayLuminance;
+    mastering_display.MinDisplayMasteringLuminance = metadata->minDisplayLuminance;
+
+    content_light_level.InsertPayloadToggle = MFX_PAYLOAD_IDR;
+    content_light_level.MaxContentLightLevel = metadata->maxContentLightLevel;
+    content_light_level.MaxPicAverageLightLevel = metadata->maxFrameAverageLightLevel;
+
+    hdr_metadata_valid = true;
+    hdr_metadata_pending = true;
+    BOOST_LOG(info) << "QSV: HDR metadata set (max mastering luminance "
+                    << metadata->maxDisplayLuminance << " nits)";
+    return true;
   }
 
   void *qsv_d3d11::get_input_texture() {
@@ -1735,13 +2137,41 @@ namespace qsv {
         qsv_encoded_frame frame;
         frame.frame_index = task.frame_index;
         frame.idr = (task.bitstream.FrameType & MFX_FRAMETYPE_IDR) != 0;
+        frame.after_ref_frame_invalidation = task.after_ref_frame_invalidation;
         if (task.bitstream.DataLength > 0) {
           const auto *begin = task.bitstream.Data + task.bitstream.DataOffset;
           frame.data.assign(begin, begin + task.bitstream.DataLength);
         }
 
+        // A recovery frame that predicted from something other than the
+        // requested anchor is indistinguishable from a working recovery until
+        // the client shows the corruption, so it is checked here.
+        bool anchor_mismatch = false;
+        if (task.expects_ltr_anchor) {
+          const auto &used = task.encoded_info.UsedRefListL0[0];
+          anchor_mismatch = used.FrameOrder != static_cast<mfxU32>(task.expected_anchor_frame);
+          if (anchor_mismatch) {
+            BOOST_LOG(error) << "QSV: recovery frame " << task.frame_index
+                             << " referenced frame " << used.FrameOrder << " instead of the requested anchor "
+                             << task.expected_anchor_frame << " (long-term index "
+                             << task.expected_anchor_ltr_index << ')';
+          }
+        }
+
         {
           std::lock_guard lock(state_mutex);
+          if (anchor_mismatch) {
+            // Stop offering RFI: invalidate_ref_frames now answers false and
+            // the caller recovers with an IDR instead.
+            rfi_enabled = false;
+            rfi_pending = false;
+            ltr_slots_valid.fill(false);
+            frame.after_ref_frame_invalidation = false;
+          }
+          task.expects_ltr_anchor = false;
+          task.after_ref_frame_invalidation = false;
+          task.bitstream.ExtParam = nullptr;
+          task.bitstream.NumExtParam = 0;
           consecutive_sync_timeouts = 0;
           task.bitstream.DataOffset = 0;
           task.bitstream.DataLength = 0;

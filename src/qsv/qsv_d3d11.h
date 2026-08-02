@@ -73,6 +73,11 @@ namespace qsv {
     /// Registers the external frame allocator. Without it the runtime cannot
     /// resolve mfxFrameData::MemId back to an ID3D11Texture2D.
     bool install_frame_allocator();
+
+    /// Query mode 1 for the two buffers reference frame invalidation needs.
+    /// A runtime that does not honour explicit long-term indices cannot do RFI
+    /// at all, and asking it to anyway would corrupt the reference structure.
+    bool probe_ref_frame_invalidation_support();
     bool allocate_input_surfaces();
     bool allocate_output_tasks(const mfxVideoParam &actual);
 
@@ -141,11 +146,45 @@ namespace qsv {
       std::size_t slot_index = 0;
       uint64_t slot_generation = 0;
       bool claimed = false;
+
+      /// Reported by the runtime; only attached when the runtime said it
+      /// supports the buffer, because an unsupported one fails the submission.
+      mfxExtAVCEncodedFrameInfo encoded_info {};
+      std::array<mfxExtBuffer *, 1> bitstream_ext {};
+      /// The long-term anchor this frame was told to predict from, so the
+      /// reported reference list can be checked against what was requested.
+      bool after_ref_frame_invalidation = false;
+      bool expects_ltr_anchor = false;
+      uint64_t expected_anchor_frame = 0;
+      int expected_anchor_ltr_index = 0;
     };
 
     std::vector<output_task_t> output_tasks;
     /// Indices of claimed tasks with a valid sync point, in submission order.
     std::deque<std::size_t> in_flight_tasks;
+
+    // --- reference frame invalidation ---------------------------------------
+    /// Slot 0 is the IDR baseline and is never overwritten by a periodic mark;
+    /// slots 1..N-1 form the sliding window.
+    static constexpr int MAX_LTR_SLOTS = 4;
+    static constexpr int LTR_MARK_INTERVAL = 4;
+
+    bool rfi_enabled = false;
+    bool rfi_pending = false;
+    bool encoded_frame_info_supported = false;
+    int effective_ltr_slots = 0;
+    int current_ltr_slot = 0;
+    int last_rfi_ltr_index = 0;
+    std::array<bool, MAX_LTR_SLOTS> ltr_slots_valid {};
+    std::array<uint64_t, MAX_LTR_SLOTS> ltr_slot_frame_index {};
+
+    // --- HDR metadata --------------------------------------------------------
+    mfxExtMasteringDisplayColourVolume mastering_display {};
+    mfxExtContentLightLevelInfo content_light_level {};
+    bool hdr_metadata_valid = false;
+    /// Set by set_hdr_metadata so a mid-stream change reaches the very next
+    /// frame instead of waiting for the next IDR.
+    bool hdr_metadata_pending = false;
 
     mfxFrameAllocator frame_allocator {};
     bool frame_allocator_installed = false;
