@@ -1340,7 +1340,9 @@ Verbindliche Punkte:
 - Auf `submit_disposition_e::rebuild` wird `rebuild_budget.consume()` geprüft; ist das Budget erschöpft, wird `output_fatal` gesetzt und das Ergebnis mit `fatal = true` geliefert.
 - Auf `submit_disposition_e::quarantine` wird zusätzlich `runtime_gate().quarantine()` gerufen.
 
-- [ ] **Step 1: Extend the standalone test with the encode-loop contract**
+- [ ] **Step 1: Pin the rebuild contract the encode loop must honour**
+
+Dieser Test prüft **nicht** den Encode-Loop selbst — er kann es nicht, weil der Loop oneVPL-Aufrufe und damit Intel-Hardware braucht. Er fixiert die Regel aus den Tasks 1 und 3, an die sich der Loop in Step 3 halten muss: nach erschöpftem Budget wird nicht weiter neu aufgebaut, sondern `fatal` gemeldet. Die Absicherung des Loops selbst ist die Hardware-Matrix in Task 14.
 
 In `test_native_qsv_review.cpp` ergänzen:
 
@@ -1427,62 +1429,23 @@ Verbindliche Punkte:
 - **HDR:** `mfxExtMasteringDisplayColourVolume` und `mfxExtContentLightLevelInfo` werden bei `set_hdr_metadata` mit `InsertPayloadToggle = MFX_PAYLOAD_IDR` gesetzt; `nullopt` setzt `MFX_PAYLOAD_OFF`.
 - **Bitrate:** `set_bitrate` aktualisiert `requested_param.mfx.TargetKbps` und ruft `MFXVideoENCODE_Reset` mit angehängtem `mfxExtEncoderResetOption`, `StartNewSequence = MFX_CODINGOPTION_OFF`. Danach erneut `GetVideoParam` und `verify_requested_parameters(actual, "reset")` — der Read-back-Contract gilt auch nach Reset.
 
-- [ ] **Step 1: Extend the standalone test with the LTR baseline contract**
+**Verifikation dieser Task:** kein Standalone-Test. RFI, HDR-Metadaten und Bitratenwechsel sind ohne oneVPL-Session und Intel-Hardware nicht prüfbar; ein Test, der die LTR-Slot-Rotation in lokaler Arithmetik nachbaut, würde nur sich selbst prüfen. Abgesichert wird diese Task über den Build und die Zeilen „RFI unter Paketverlust", „Bitratenänderung im Betrieb" und „HEVC HDR 10-bit" der Hardware-Matrix in Task 14.
 
-```cpp
-  bool the_idr_baseline_ltr_slot_is_never_overwritten() {
-    // Slot 0 is the IDR baseline: RFI must retain a known-good anchor even when
-    // every recent periodic mark fell inside the packet-loss window.
-    constexpr int max_ltr_slots = 4;
-    int current_slot = 0;
-    // Periodic marking rotates through slots 1..3 only.
-    for (int mark = 0; mark < 12; ++mark) {
-      current_slot = 1 + (mark % (max_ltr_slots - 1));
-      if (current_slot == 0) {
-        return false;
-      }
-    }
-    return current_slot >= 1 && current_slot < max_ltr_slots;
-  }
-```
-
-In `main()` und `TEST()`-Block ergänzen:
-
-```cpp
-             the_idr_baseline_ltr_slot_is_never_overwritten() &&
-```
-
-```cpp
-TEST(SunshineNativeQsvReview, IdrBaselineLtrSlotPreserved) {
-  EXPECT_TRUE(the_idr_baseline_ltr_slot_is_never_overwritten());
-}
-```
-
-- [ ] **Step 2: Run the standalone test**
-
-```bash
-c++ -std=gnu++23 -O2 -pthread -DSUNSHINE_QSV_LIFECYCLE_STANDALONE -I. \
-  tests/unit/platform/windows/test_native_qsv_review.cpp -o build/native-qsv-lifecycle-test.exe
-./build/native-qsv-lifecycle-test.exe; echo "exit=$?"
-```
-
-Erwartet: `exit=0`.
-
-- [ ] **Step 3: Implement RFI, HDR metadata and dynamic bitrate**
+- [ ] **Step 1: Implement RFI, HDR metadata and dynamic bitrate**
 
 Umsetzung der verbindlichen Punkte. `MAX_LTR_SLOTS`, `LTR_MARK_INTERVAL`, `ltr_slots_valid`, `ltr_slot_frame_index`, `current_ltr_slot`, `rfi_enabled` und `rfi_pending` werden als Member in `qsv_d3d11.h` ergänzt.
 
-- [ ] **Step 4: Build**
+- [ ] **Step 2: Build**
 
 ```bash
 cmake --build build --target sunshine -j
 ```
 
-- [ ] **Step 5: Commit**
+- [ ] **Step 3: Commit**
 
 ```bash
 python scripts/update_clang_format.py
-git add src/qsv/qsv_d3d11.h src/qsv/qsv_d3d11.cpp tests/unit/platform/windows/test_native_qsv_review.cpp
+git add src/qsv/qsv_d3d11.h src/qsv/qsv_d3d11.cpp
 git commit -m "feat(qsv): add reference-frame invalidation, HDR metadata and dynamic bitrate"
 ```
 
@@ -1911,4 +1874,4 @@ git commit -m "docs(qsv): document the native encoder settings and legacy rollba
 1. **Tasks 7 bis 9 enthalten keinen vollständigen Implementierungscode.** `qsv_d3d11.cpp` entspricht in der Vorlage 2.426 Zeilen; die vollständige Ausformulierung im Plan wäre die Implementierung selbst. Stattdessen sind Aufrufreihenfolge, Signaturen und die verbindlichen Verträge festgelegt. Das weicht bewusst von der Vorgabe „echter Code in jedem Step" ab — die Alternative wäre gewesen, Verhalten zu erfinden, das ich nicht gegen echte Hardware prüfen kann.
 2. **Die 4:4:4-`pix_fmt_e`-Werte in Task 11 Step 3 sind ungeprüft.** Ich habe die Enum-Definition nicht gelesen; `ayuv`/`y410` sind eine begründete Annahme, die beim Umsetzen zu verifizieren ist. Der Schritt weist ausdrücklich darauf hin.
 3. **Für C++-Config-Parsing gibt es keinen laufenden Test.** `BUILD_TESTS` ist per Repository-Policy aus. Task 12 wird darum nur durch den Build und die Hardware-Verifikation abgesichert, nicht durch einen automatisierten Test.
-4. **Die Tasks 8 und 9 haben keinen Test, der die Implementierung selbst prüft** — nur den Vertrag, den sie einhalten soll. Ohne Intel-Hardware in CI ist mehr nicht erreichbar; die eigentliche Absicherung ist die Matrix in Task 14.
+4. **Task 8 prüft nur den Vertrag, Task 9 hat gar keinen automatisierten Test.** Beides ist im jeweiligen Task ausdrücklich benannt. Ohne Intel-Hardware in CI ist mehr nicht erreichbar; die eigentliche Absicherung ist die Matrix in Task 14. Ein früherer Entwurf enthielt in Task 9 einen Test, der LTR-Slot-Rotation in lokaler Arithmetik nachbaute und damit nur sich selbst prüfte — er wurde vor Ausführungsbeginn entfernt.
