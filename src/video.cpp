@@ -39,6 +39,10 @@ extern "C" {
 #include "display_device.h"
 #include "amf/amf_encoder.h"
 #include "amf/amf_lifecycle.h"
+#ifdef _WIN32
+  // The native QSV encoder is Windows-only; its headers reach into oneVPL.
+  #include "qsv/qsv_encoder.h"
+#endif
 #include "globals.h"
 #include "input.h"
 #include "logging.h"
@@ -1383,6 +1387,181 @@ namespace video {
     std::array<pending_timestamp_slot_t, 256> pending_timestamps {};
   };
 
+#ifdef _WIN32
+  // Native Intel QSV. Structurally the same session as native AMF: pipelined,
+  // so output belongs to an earlier submission than the frame just handed in,
+  // and every packet is stamped from the timestamps of the frame it carries.
+  class qsv_encode_session_t: public encode_session_t {
+  public:
+    qsv_encode_session_t(std::unique_ptr<platf::qsv_encode_device_t> encode_device):
+        device(std::move(encode_device)) {
+    }
+
+    int convert(platf::img_t &img) override {
+      if (!device) {
+        return -1;
+      }
+      return device->convert(img);
+    }
+
+    void request_idr_frame() override {
+      force_idr = true;
+    }
+
+    void request_normal_frame() override {
+      // encode_frames() clears force_idr only after oneVPL accepts the input.
+      // The generic loops call this after every nonfatal attempt, including
+      // backpressure drops, so clearing it here would lose recovery IDRs.
+    }
+
+    void invalidate_ref_frames(int64_t first_frame, int64_t last_frame) override {
+      if (!device || !device->qsv) {
+        return;
+      }
+      // Fail-closed: whenever the encoder cannot name a long-term anchor older
+      // than the loss, recovery falls back to an IDR.
+      if (!device->qsv->invalidate_ref_frames(first_frame, last_frame)) {
+        force_idr = true;
+      }
+    }
+
+    bool set_bitrate(int bitrate_kbps) override {
+      return device && device->qsv && device->qsv->set_bitrate(bitrate_kbps);
+    }
+
+    void set_hdr_metadata(const SS_HDR_METADATA &metadata) override {
+      if (!device || !device->qsv) {
+        return;
+      }
+
+      device->hdr_metadata = metadata;
+      device->hdr_metadata_valid = true;
+
+      ::qsv::qsv_hdr_metadata qsv_metadata;
+      for (int i = 0; i < 3; i++) {
+        qsv_metadata.displayPrimaries[i].x = metadata.displayPrimaries[i].x;
+        qsv_metadata.displayPrimaries[i].y = metadata.displayPrimaries[i].y;
+      }
+      qsv_metadata.whitePoint.x = metadata.whitePoint.x;
+      qsv_metadata.whitePoint.y = metadata.whitePoint.y;
+      qsv_metadata.maxDisplayLuminance = metadata.maxDisplayLuminance;
+      qsv_metadata.minDisplayLuminance = metadata.minDisplayLuminance;
+      qsv_metadata.maxContentLightLevel = metadata.maxContentLightLevel;
+      qsv_metadata.maxFrameAverageLightLevel = metadata.maxFrameAverageLightLevel;
+
+      if (!device->qsv->set_hdr_metadata(std::optional<::qsv::qsv_hdr_metadata> {qsv_metadata})) {
+        BOOST_LOG(warning) << "QSV: failed to update live HDR mastering metadata; the bitstream keeps the previous values"sv;
+      }
+    }
+
+    ::qsv::qsv_encode_result encode_frames(uint64_t frame_index) {
+      if (!device || !device->qsv) {
+        return {};
+      }
+
+      auto result = device->qsv->encode_frame(frame_index, force_idr);
+      last_input_accepted = result.input_accepted;
+      if (result.input_accepted) {
+        last_input_accepted_at = result.input_accepted_at;
+        force_idr = false;
+      }
+      return result;
+    }
+
+    bool was_last_input_accepted() const {
+      return last_input_accepted;
+    }
+
+    std::optional<std::chrono::steady_clock::time_point> input_accepted_at() const {
+      return last_input_accepted_at;
+    }
+
+    ::qsv::qsv_encode_result drain_frames(std::chrono::milliseconds timeout) {
+      if (!device || !device->qsv) {
+        return {};
+      }
+      return device->qsv->drain_output(timeout);
+    }
+
+    bool has_output_due() {
+      return device && device->qsv && device->qsv->has_output_due();
+    }
+
+    bool has_completed_output() {
+      return device && device->qsv && device->qsv->has_completed_output();
+    }
+
+    bool begin_drain() {
+      return device && device->qsv && device->qsv->begin_drain();
+    }
+
+    std::shared_ptr<platf::display_t> release_display_lease_for_driver_work() {
+      return device ? device->release_display_lease_for_initialization() : nullptr;
+    }
+
+    // A catch-up batch may carry output from earlier submissions, but emitted
+    // indices stay strictly increasing. Only a regression is a real desync.
+    bool note_emitted_index(uint64_t emitted) {
+      const bool monotonic = last_emitted_index < 0 || (int64_t) emitted > last_emitted_index;
+      last_emitted_index = (int64_t) emitted;
+      return monotonic;
+    }
+
+    bool has_emitted_frame(uint64_t frame_index) const {
+      return last_emitted_index >= 0 && static_cast<uint64_t>(last_emitted_index) >= frame_index;
+    }
+
+    bool has_emitted_any_frame() const {
+      return last_emitted_index >= 0;
+    }
+
+    struct frame_timestamps_t {
+      std::optional<std::chrono::steady_clock::time_point> frame_timestamp;
+      std::optional<std::chrono::steady_clock::time_point> capture_timestamp;
+      std::optional<std::chrono::steady_clock::time_point> host_processing_timestamp;
+    };
+
+    void store_frame_timestamps(uint64_t frame_index, const frame_timestamps_t &ts) {
+      auto &slot = pending_timestamps[frame_index & (pending_timestamps.size() - 1)];
+      slot.frame_index = frame_index;
+      slot.valid = true;
+      slot.ts = ts;
+    }
+
+    frame_timestamps_t take_frame_timestamps(uint64_t frame_index) {
+      auto &slot = pending_timestamps[frame_index & (pending_timestamps.size() - 1)];
+      if (!slot.valid || slot.frame_index != frame_index) {
+        return {};
+      }
+      slot.valid = false;
+      return slot.ts;
+    }
+
+    void discard_frame_timestamps(uint64_t frame_index) {
+      auto &slot = pending_timestamps[frame_index & (pending_timestamps.size() - 1)];
+      if (slot.valid && slot.frame_index == frame_index) {
+        slot.valid = false;
+      }
+    }
+
+  private:
+    std::unique_ptr<platf::qsv_encode_device_t> device;
+    bool force_idr = false;
+    bool last_input_accepted = false;
+    std::optional<std::chrono::steady_clock::time_point> last_input_accepted_at;
+    int64_t last_emitted_index = -1;
+
+    struct pending_timestamp_slot_t {
+      uint64_t frame_index = 0;
+      bool valid = false;
+      frame_timestamps_t ts;
+    };
+
+    // Power-of-two size; indexed with frame_index & (size - 1).
+    std::array<pending_timestamp_slot_t, 256> pending_timestamps {};
+  };
+
+#endif
   // Sticky per-session HDR state, persists across capture reinits so a transient SDR
   // display reading cannot downgrade an HDR stream's colorspace or poison its metadata.
   struct hdr_latch_t {
@@ -1593,8 +1772,55 @@ namespace video {
 #endif
 
 #ifdef _WIN32
+  // Native Intel QSV encoder (src/qsv/qsv_d3d11.cpp). Bypasses the FFmpeg QSV
+  // wrapper for direct oneVPL access: D3D11 zero-copy input, reference-frame
+  // invalidation, intra refresh and HDR metadata. Selecting quicksync is a strict
+  // native contract: feature, initialization, or runtime failures are reported
+  // instead of silently changing encoder implementations. quicksync_legacy
+  // remains an explicit user-selected rollback below.
   encoder_t quicksync {
     "quicksync"sv,
+    std::make_unique<encoder_platform_formats_qsv>(
+      platf::mem_type_e::dxgi,
+      platf::pix_fmt_e::nv12,
+      platf::pix_fmt_e::p010,
+      platf::pix_fmt_e::ayuv,
+      platf::pix_fmt_e::y410
+    ),
+    {
+      {},  // Common options (configured directly through oneVPL, not FFmpeg AVOptions)
+      {},  // SDR-specific options
+      {},  // HDR-specific options
+      {},  // YUV444 SDR-specific options
+      {},  // YUV444 HDR-specific options
+      {},  // Fallback options
+      "av1_qsv"s,
+    },
+    {
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      "hevc_qsv"s,
+    },
+    {
+      {},
+      {},
+      {},
+      {},
+      {},
+      {},
+      "h264_qsv"s,
+    },
+    PARALLEL_ENCODING | REF_FRAMES_INVALIDATION | YUV444_SUPPORT | ASYNC_TEARDOWN  // flags
+  };
+
+  // Legacy FFmpeg-based QSV encoder. This is an explicit rollback target only;
+  // native feature, initialization, and runtime failures never select it.
+  encoder_t quicksync_legacy {
+    "quicksync_legacy"sv,
     std::make_unique<encoder_platform_formats_avcodec>(
       AV_HWDEVICE_TYPE_D3D11VA,
       AV_HWDEVICE_TYPE_QSV,
@@ -2225,6 +2451,7 @@ namespace video {
 #endif
 #ifdef _WIN32
     &quicksync,
+    &quicksync_legacy,
     &amdvce,
     &amdvce_legacy,
     &mediafoundation,
@@ -3082,6 +3309,99 @@ namespace video {
     return 0;
   }
 
+#ifdef _WIN32
+  void deliver_qsv_frames(
+    int64_t submitted_frame_nr,
+    qsv_encode_session_t &session,
+    std::vector<::qsv::qsv_encoded_frame> &encoded_frames,
+    safe::mail_raw_t::queue_t<packet_t> &packets,
+    void *channel_data
+  ) {
+    for (auto &encoded_frame : encoded_frames) {
+      if (encoded_frame.data.empty()) {
+        continue;
+      }
+
+      // frame_nr != frame_index is expected when this batch is catching up after a
+      // transient delay. Only a non-monotonic emitted index is a real desync.
+      if (!session.note_emitted_index(encoded_frame.frame_index)) {
+        BOOST_LOG(warning) << "QSV emitted frame index regression: " << encoded_frame.frame_index
+                           << " (submitted " << submitted_frame_nr << ")";
+      }
+
+      const auto ts = session.take_frame_timestamps(encoded_frame.frame_index);
+
+      auto packet = std::make_unique<packet_raw_generic>(std::move(encoded_frame.data), encoded_frame.frame_index, encoded_frame.idr);
+      packet->channel_data = channel_data;
+      packet->after_ref_frame_invalidation = encoded_frame.after_ref_frame_invalidation;
+      packet->frame_timestamp = ts.frame_timestamp;
+      packet->capture_timestamp = ts.capture_timestamp ? ts.capture_timestamp : ts.frame_timestamp;
+      packet->host_processing_timestamp = ts.host_processing_timestamp;
+      if (webrtc_stream::has_active_sessions()) {
+        webrtc_stream::submit_video_packet(*packet);
+      }
+      packet->packet_enqueue_timestamp = std::chrono::steady_clock::now();
+      packets->raise(std::move(packet));
+    }
+  }
+
+  int encode_qsv(
+    int64_t frame_nr,
+    qsv_encode_session_t &session,
+    safe::mail_raw_t::queue_t<packet_t> &packets,
+    void *channel_data,
+    std::optional<std::chrono::steady_clock::time_point> frame_timestamp,
+    std::optional<std::chrono::steady_clock::time_point> capture_timestamp,
+    std::optional<std::chrono::steady_clock::time_point> host_processing_timestamp
+  ) {
+    // Stash this frame's timestamps before submitting; the encoder is pipelined and
+    // emits an earlier frame, so the packet is stamped from this ring by emitted index.
+    session.store_frame_timestamps((uint64_t) frame_nr, {frame_timestamp, capture_timestamp, host_processing_timestamp});
+
+    auto encode_result = session.encode_frames(frame_nr);
+    auto &encoded_frames = encode_result.frames;
+    if (!encode_result.input_accepted) {
+      session.discard_frame_timestamps((uint64_t) frame_nr);
+    }
+    if (encode_result.fatal || std::any_of(encoded_frames.begin(), encoded_frames.end(), [](const auto &frame) { return frame.fatal; })) {
+      BOOST_LOG(error) << "QSV encoder entered an unrecoverable state, requesting reinit";
+      return -1;
+    }
+    if (encoded_frames.empty()) {
+      // No output this call (pipeline still filling or transient stall); not fatal.
+      return 0;
+    }
+
+    deliver_qsv_frames(frame_nr, session, encoded_frames, packets, channel_data);
+
+    return 0;
+  }
+
+#endif
+  // One name for the two native delivery paths, so the encode loop's pipelined
+  // drain logic can be written once for both backends.
+  void deliver_native_frames(
+    int64_t submitted_frame_nr,
+    amf_encode_session_t &session,
+    std::vector<amf::amf_encoded_frame> &encoded_frames,
+    safe::mail_raw_t::queue_t<packet_t> &packets,
+    void *channel_data
+  ) {
+    deliver_amf_frames(submitted_frame_nr, session, encoded_frames, packets, channel_data);
+  }
+
+#ifdef _WIN32
+  void deliver_native_frames(
+    int64_t submitted_frame_nr,
+    qsv_encode_session_t &session,
+    std::vector<::qsv::qsv_encoded_frame> &encoded_frames,
+    safe::mail_raw_t::queue_t<packet_t> &packets,
+    void *channel_data
+  ) {
+    deliver_qsv_frames(submitted_frame_nr, session, encoded_frames, packets, channel_data);
+  }
+#endif
+
   int encode(
     int64_t frame_nr,
     encode_session_t &session,
@@ -3100,6 +3420,10 @@ namespace video {
       result = encode_nvenc(frame_nr, *nvenc_session, packets, channel_data, frame_timestamp, capture_timestamp, host_processing_timestamp);
     } else if (auto amf_session = dynamic_cast<amf_encode_session_t *>(&session)) {
       result = encode_amf(frame_nr, *amf_session, packets, channel_data, frame_timestamp, capture_timestamp, host_processing_timestamp);
+#ifdef _WIN32
+    } else if (auto qsv_session = dynamic_cast<qsv_encode_session_t *>(&session)) {
+      result = encode_qsv(frame_nr, *qsv_session, packets, channel_data, frame_timestamp, capture_timestamp, host_processing_timestamp);
+#endif
     }
 
     encode_duration_logger.collect_and_log(std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - encode_start).count());
@@ -3943,6 +4267,110 @@ namespace video {
     return std::make_unique<amf_encode_session_t>(std::move(encode_device));
   }
 
+#ifdef _WIN32
+  std::unique_ptr<qsv_encode_session_t> make_qsv_encode_session(
+    const config_t &client_config,
+    std::unique_ptr<platf::qsv_encode_device_t> encode_device,
+    std::chrono::steady_clock::time_point deadline,
+    const initialization_cancel_t &cancelled,
+    bool &operation_cancelled
+  ) {
+    operation_cancelled = false;
+    // A damaged Intel driver can wedge inside D3D11CreateDevice or oneVPL Init.
+    // Run the whole initialization attempt on an owning worker so a wedged call
+    // costs one watchdog interval instead of the capture thread. The handoff is
+    // vendor-neutral; it lives under src/amf/ only because native AMF needed it
+    // first. Single-flight initialization and the permanent quarantine after an
+    // unrecoverable oneVPL status are enforced inside create_qsv_d3d11 through
+    // qsv::runtime_gate(), so a quarantined runtime fails this attempt in the
+    // worker rather than being re-entered.
+    if (cancelled()) {
+      operation_cancelled = true;
+      return nullptr;
+    }
+
+    std::optional<::qsv::qsv_hdr_metadata> resolved_hdr_metadata;
+    if (colorspace_is_hdr(encode_device->colorspace)) {
+      if (encode_device->hdr_metadata_valid) {
+        const auto &hdr_metadata = encode_device->hdr_metadata;
+        ::qsv::qsv_hdr_metadata qsv_metadata;
+        for (int i = 0; i < 3; i++) {
+          qsv_metadata.displayPrimaries[i].x = hdr_metadata.displayPrimaries[i].x;
+          qsv_metadata.displayPrimaries[i].y = hdr_metadata.displayPrimaries[i].y;
+        }
+        qsv_metadata.whitePoint.x = hdr_metadata.whitePoint.x;
+        qsv_metadata.whitePoint.y = hdr_metadata.whitePoint.y;
+        qsv_metadata.maxDisplayLuminance = hdr_metadata.maxDisplayLuminance;
+        qsv_metadata.minDisplayLuminance = hdr_metadata.minDisplayLuminance;
+        qsv_metadata.maxContentLightLevel = hdr_metadata.maxContentLightLevel;
+        qsv_metadata.maxFrameAverageLightLevel = hdr_metadata.maxFrameAverageLightLevel;
+        resolved_hdr_metadata = qsv_metadata;
+      } else {
+        BOOST_LOG(warning) << "QSV: no resolved HDR metadata is available for the native bitstream"sv;
+      }
+    }
+
+    auto display_lease = encode_device->release_display_lease_for_initialization();
+    auto handoff = std::make_shared<amf::lifecycle::worker_handoff_t<std::unique_ptr<platf::qsv_encode_device_t>>>();
+    const auto colorspace = encode_device->colorspace;
+    std::thread initialization_thread;
+    try {
+      initialization_thread = std::thread {
+        [encode_device = std::move(encode_device), client_config, colorspace, resolved_hdr_metadata, handoff]() mutable {
+          auto owned_encode_device = std::move(encode_device);
+          try {
+            if (!owned_encode_device->initialize_hardware_device() ||
+                !owned_encode_device->init_encoder(client_config, colorspace) ||
+                !owned_encode_device->finish_encoder_initialization(client_config, colorspace)) {
+              // Failure destruction belongs to this same watchdog interval, so
+              // publish failure only once the D3D/oneVPL resources are gone.
+              owned_encode_device.reset();
+              handoff->publish(nullptr);
+              return;
+            }
+            if (resolved_hdr_metadata && owned_encode_device->qsv &&
+                !owned_encode_device->qsv->set_hdr_metadata(resolved_hdr_metadata)) {
+              BOOST_LOG(warning) << "QSV: HDR stream will continue without mastering metadata"sv;
+            }
+            handoff->publish(std::move(owned_encode_device));
+          } catch (...) {
+            owned_encode_device.reset();
+            handoff->publish(nullptr);
+          }
+        }
+      };
+    } catch (const std::system_error &err) {
+      BOOST_LOG(error) << "QSV: could not start native initialization worker: " << err.what();
+      return nullptr;
+    }
+
+    bool handoff_cancelled = false;
+    auto accepted = handoff->accept_until(deadline, cancelled, &handoff_cancelled);
+    if (!accepted) {
+      operation_cancelled = handoff_cancelled;
+      if (!handoff_cancelled) {
+        // The worker keeps ownership and reaps the wedged device. Quarantine is
+        // the encoder's own decision; the gate closes when oneVPL reports an
+        // unrecoverable status, not merely because a call was slow.
+        BOOST_LOG(error) << "QSV: native encoder initialization exceeded the vendor deadline; worker will reap ownership"sv;
+      } else {
+        BOOST_LOG(info) << "QSV: native encoder initialization cancelled; worker will reap ownership"sv;
+      }
+      initialization_thread.detach();
+      return nullptr;
+    }
+
+    encode_device = std::move(*accepted);
+    initialization_thread.join();
+    if (!encode_device) {
+      return nullptr;
+    }
+
+    encode_device->restore_display_lease_after_initialization(std::move(display_lease));
+    return std::make_unique<qsv_encode_session_t>(std::move(encode_device));
+  }
+
+#endif
   std::unique_ptr<encode_session_t> make_encode_session(
     platf::display_t *disp,
     const encoder_t &encoder,
@@ -3973,6 +4401,16 @@ namespace video {
       if (operation_cancelled_out) *operation_cancelled_out = operation_cancelled;
       if (gate_contended_out) *gate_contended_out = gate_contended;
       return session;
+#ifdef _WIN32
+    } else if (dynamic_cast<platf::qsv_encode_device_t *>(encode_device.get())) {
+      auto qsv_encode_device = boost::dynamic_pointer_cast<platf::qsv_encode_device_t>(std::move(encode_device));
+      auto session = make_qsv_encode_session(
+        config, std::move(qsv_encode_device), initialization_deadline, cancelled,
+        operation_cancelled
+      );
+      if (operation_cancelled_out) *operation_cancelled_out = operation_cancelled;
+      return session;
+#endif
     }
 
     return nullptr;
@@ -4330,6 +4768,29 @@ namespace video {
     auto *const native_session = dynamic_cast<amf_encode_session_t *>(session.get());
     const bool native_amf_session = native_session != nullptr;
 #ifdef _WIN32
+    auto *const native_qsv_session = dynamic_cast<qsv_encode_session_t *>(session.get());
+#endif
+    // Both native backends are pipelined: output belongs to an earlier
+    // submission, so the loop has to drain them instead of assuming that one
+    // encode call produces one packet. Everything below that is identical for
+    // the two is written once and dispatched here.
+    auto with_native_session = [&](auto &&fn) {
+      if (native_session) {
+        return fn(*native_session);
+      }
+#ifdef _WIN32
+      if (native_qsv_session) {
+        return fn(*native_qsv_session);
+      }
+#endif
+      return true;
+    };
+#ifdef _WIN32
+    const bool native_pipelined_session = native_amf_session || native_qsv_session != nullptr;
+#else
+    const bool native_pipelined_session = native_amf_session;
+#endif
+#ifdef _WIN32
     const bool legacy_amf_session = session_encoder == &amdvce_legacy;
 #else
     const bool legacy_amf_session = false;
@@ -4365,6 +4826,13 @@ namespace video {
                              legacy_amf_session ?
                                static_cast<avcodec_encode_session_t *>(session.get())->release_display_lease_for_driver_work() :
                                nullptr;
+#ifdef _WIN32
+        // Native QSV keeps the same rule: the display stays alive inside the
+        // teardown worker for every potentially blocking D3D/oneVPL step.
+        if (auto *qsv_session = dynamic_cast<qsv_encode_session_t *>(session.get())) {
+          display_lease = qsv_session->release_display_lease_for_driver_work();
+        }
+#endif
         std::thread encoder_teardown_thread {[session = std::move(session), native_amf_session, legacy_amf_session, display_lease = std::move(display_lease)]() mutable {
           BOOST_LOG(info) << "Starting async encoder teardown";
           if (native_amf_session) {
@@ -4506,9 +4974,11 @@ namespace video {
       }
     });
 
+    // Shared by both native backends: a runtime fatal rebuilds the same native
+    // session rather than changing encoder implementations behind the user.
     auto native_amf_failure = [&]() {
-      force_sync_teardown = native_amf_session;
-      return native_amf_session ? encode_run_result_e::native_amf_failed : encode_run_result_e::completed;
+      force_sync_teardown = native_pipelined_session;
+      return native_pipelined_session ? encode_run_result_e::native_amf_failed : encode_run_result_e::completed;
     };
 
     if (config.encodingFramerate <= 0) {
@@ -4555,46 +5025,52 @@ namespace video {
         return native_amf_failure();
       }
 
-      if (auto *amf_session = dynamic_cast<amf_encode_session_t *>(session.get())) {
-        const auto acceptance_deadline = std::chrono::steady_clock::now() + 2s;
-        bool dummy_accepted = amf_session->was_last_input_accepted();
-        while (!dummy_accepted && std::chrono::steady_clock::now() < acceptance_deadline) {
-          auto delayed = amf_session->drain_frames(10ms);
-          if (delayed.fatal || std::any_of(delayed.frames.begin(), delayed.frames.end(), [](const auto &frame) { return frame.fatal; })) {
-            BOOST_LOG(error) << "AMF failed while accepting the input-only dummy packet"sv;
-            return native_amf_failure();
-          }
-          deliver_amf_frames(dummy_frame_index, *amf_session, delayed.frames, packets, channel_data);
-          if (encode(dummy_frame_index, *session, packets, channel_data, now, now, now)) {
-            BOOST_LOG(error) << "Could not resubmit the AMF input-only dummy packet"sv;
-            return native_amf_failure();
-          }
-          dummy_accepted = amf_session->was_last_input_accepted();
-        }
-        if (!dummy_accepted) {
-          BOOST_LOG(error) << "AMF did not accept the input-only dummy packet within 2 seconds"sv;
-          return native_amf_failure();
-        }
+      // Both native backends are asynchronous and may initially reject or defer
+      // the dummy surface, so the bootstrap is identical for them.
+      if (!with_native_session([&](auto &native) {
+            const auto acceptance_deadline = std::chrono::steady_clock::now() + 2s;
+            bool dummy_accepted = native.was_last_input_accepted();
+            while (!dummy_accepted && std::chrono::steady_clock::now() < acceptance_deadline) {
+              auto delayed = native.drain_frames(10ms);
+              if (delayed.fatal || std::any_of(delayed.frames.begin(), delayed.frames.end(), [](const auto &frame) { return frame.fatal; })) {
+                BOOST_LOG(error) << "Native encoder failed while accepting the input-only dummy packet"sv;
+                return false;
+              }
+              deliver_native_frames(dummy_frame_index, native, delayed.frames, packets, channel_data);
+              if (encode(dummy_frame_index, *session, packets, channel_data, now, now, now)) {
+                BOOST_LOG(error) << "Could not resubmit the native input-only dummy packet"sv;
+                return false;
+              }
+              dummy_accepted = native.was_last_input_accepted();
+            }
+            if (!dummy_accepted) {
+              BOOST_LOG(error) << "Native encoder did not accept the input-only dummy packet within 2 seconds"sv;
+              return false;
+            }
 
-        // A PA encoder deliberately holds its final lookahead frame until AMF Drain
-        // marks end-of-input. Input-only sessions have no future live frame to do it.
-        if (!amf_session->begin_drain()) {
-          BOOST_LOG(error) << "Could not begin draining the AMF input-only session"sv;
-          return native_amf_failure();
-        }
-        const auto drain_deadline = std::chrono::steady_clock::now() + 2s;
-        while (!amf_session->has_emitted_frame(dummy_frame_index) && std::chrono::steady_clock::now() < drain_deadline) {
-          auto delayed = amf_session->drain_frames(50ms);
-          if (delayed.fatal || std::any_of(delayed.frames.begin(), delayed.frames.end(), [](const auto &frame) { return frame.fatal; })) {
-            BOOST_LOG(error) << "AMF failed while draining the input-only dummy packet"sv;
-            return native_amf_failure();
-          }
-          deliver_amf_frames(dummy_frame_index, *amf_session, delayed.frames, packets, channel_data);
-        }
-        if (!amf_session->has_emitted_frame(dummy_frame_index)) {
-          BOOST_LOG(error) << "AMF did not emit the input-only dummy packet within 2 seconds"sv;
-          return native_amf_failure();
-        }
+            // A lookahead encoder deliberately holds its final frame until the
+            // drain marks end-of-input. Input-only sessions have no future live
+            // frame to do it.
+            if (!native.begin_drain()) {
+              BOOST_LOG(error) << "Could not begin draining the native input-only session"sv;
+              return false;
+            }
+            const auto drain_deadline = std::chrono::steady_clock::now() + 2s;
+            while (!native.has_emitted_frame(dummy_frame_index) && std::chrono::steady_clock::now() < drain_deadline) {
+              auto delayed = native.drain_frames(50ms);
+              if (delayed.fatal || std::any_of(delayed.frames.begin(), delayed.frames.end(), [](const auto &frame) { return frame.fatal; })) {
+                BOOST_LOG(error) << "Native encoder failed while draining the input-only dummy packet"sv;
+                return false;
+              }
+              deliver_native_frames(dummy_frame_index, native, delayed.frames, packets, channel_data);
+            }
+            if (!native.has_emitted_frame(dummy_frame_index)) {
+              BOOST_LOG(error) << "Native encoder did not emit the input-only dummy packet within 2 seconds"sv;
+              return false;
+            }
+            return true;
+          })) {
+        return native_amf_failure();
       }
 
       while (true) {
@@ -4702,51 +5178,51 @@ namespace video {
         }
 
         const auto image_wait_started = std::chrono::steady_clock::now();
-        if (auto *amf_session = native_session;
-            amf_session && image_wait_budget > decltype(max_frametime)::zero()) {
-          // Never hold an already-completed packet behind conversion/submission
-          // of a newer image. This zero-wait drain also runs during continuous
-          // motion, where images->peek() remains true and the sparse loop below
-          // intentionally yields immediately.
-          if (amf_session->has_completed_output()) {
-            auto ready = amf_session->drain_frames(0ms);
-            if (ready.fatal || std::any_of(ready.frames.begin(), ready.frames.end(), [](const auto &frame) { return frame.fatal; })) {
-              BOOST_LOG(error) << "AMF failed while delivering ready output"sv;
-              native_amf_runtime_failed = true;
-              break;
+        if (native_pipelined_session && image_wait_budget > decltype(max_frametime)::zero()) {
+          const bool native_delivery_ok = with_native_session([&](auto &native) {
+            // Never hold an already-completed packet behind conversion/submission
+            // of a newer image. This zero-wait drain also runs during continuous
+            // motion, where images->peek() remains true and the sparse loop below
+            // intentionally yields immediately.
+            if (native.has_completed_output()) {
+              auto ready = native.drain_frames(0ms);
+              if (ready.fatal || std::any_of(ready.frames.begin(), ready.frames.end(), [](const auto &frame) { return frame.fatal; })) {
+                BOOST_LOG(error) << "Native encoder failed while delivering ready output"sv;
+                return false;
+              }
+              deliver_native_frames(frame_nr, native, ready.frames, packets, channel_data);
             }
-            deliver_amf_frames(frame_nr, *amf_session, ready.frames, packets, channel_data);
-          }
 
-          // Wait for either the next capture or output that became due with the
-          // previous native submission. This preserves high-refresh pipelining
-          // when another image arrives, while delivering the final moving frame
-          // promptly when WGC transitions to a sparse/static cadence.
-          const auto wait_started = std::chrono::steady_clock::now();
-          const auto delivery_grace = std::min(
-            std::chrono::duration_cast<std::chrono::steady_clock::duration>(image_wait_budget),
-            std::chrono::duration_cast<std::chrono::steady_clock::duration>(32ms));
-          const auto delivery_deadline = wait_started + delivery_grace;
-          bool delayed_output_failed = false;
-          while (!images->peek() && amf_session->has_output_due() &&
-                 std::chrono::steady_clock::now() < delivery_deadline) {
-            auto delayed = amf_session->drain_frames(1ms);
-            if (delayed.fatal || std::any_of(delayed.frames.begin(), delayed.frames.end(), [](const auto &frame) { return frame.fatal; })) {
-              BOOST_LOG(error) << "AMF failed while delivering sparse-capture output"sv;
-              delayed_output_failed = true;
-              break;
+            // Wait for either the next capture or output that became due with the
+            // previous native submission. This preserves high-refresh pipelining
+            // when another image arrives, while delivering the final moving frame
+            // promptly when WGC transitions to a sparse/static cadence.
+            const auto wait_started = std::chrono::steady_clock::now();
+            const auto delivery_grace = std::min(
+              std::chrono::duration_cast<std::chrono::steady_clock::duration>(image_wait_budget),
+              std::chrono::duration_cast<std::chrono::steady_clock::duration>(32ms)
+            );
+            const auto delivery_deadline = wait_started + delivery_grace;
+            while (!images->peek() && native.has_output_due() &&
+                   std::chrono::steady_clock::now() < delivery_deadline) {
+              auto delayed = native.drain_frames(1ms);
+              if (delayed.fatal || std::any_of(delayed.frames.begin(), delayed.frames.end(), [](const auto &frame) { return frame.fatal; })) {
+                BOOST_LOG(error) << "Native encoder failed while delivering sparse-capture output"sv;
+                return false;
+              }
+              deliver_native_frames(frame_nr, native, delayed.frames, packets, channel_data);
             }
-            deliver_amf_frames(frame_nr, *amf_session, delayed.frames, packets, channel_data);
-          }
-          if (delayed_output_failed) {
+
+            const auto waited = std::chrono::steady_clock::now() - wait_started;
+            image_wait_budget = waited < image_wait_budget ?
+                                  image_wait_budget - waited :
+                                  decltype(max_frametime)::zero();
+            return true;
+          });
+          if (!native_delivery_ok) {
             native_amf_runtime_failed = true;
             break;
           }
-
-          const auto waited = std::chrono::steady_clock::now() - wait_started;
-          image_wait_budget = waited < image_wait_budget ?
-                                image_wait_budget - waited :
-                                decltype(max_frametime)::zero();
         }
 
         if (auto *amf_session = native_session;
@@ -4783,7 +5259,7 @@ namespace video {
           }
           if (session->convert(*img)) {
             BOOST_LOG(error) << "Could not convert image"sv;
-            native_amf_runtime_failed = native_amf_session;
+            native_amf_runtime_failed = native_pipelined_session;
             break;
           }
 
@@ -4837,7 +5313,7 @@ namespace video {
 
       if (encode(frame_nr++, *session, packets, channel_data, frame_timestamp, capture_timestamp, host_processing_timestamp)) {
         BOOST_LOG(error) << "Could not encode video packet"sv;
-        native_amf_runtime_failed = native_amf_session;
+        native_amf_runtime_failed = native_pipelined_session;
         break;
       }
       ++loop_stats.encoded;
@@ -4848,7 +5324,9 @@ namespace video {
       // exhausted submit backpressure) report "not accepted" indefinitely, and
       // withholding the increment turns those into a permanently frozen stream.
       // Count the drops so the condition stays observable.
-      if (native_session && !native_session->was_last_input_accepted()) {
+      if (native_pipelined_session && !with_native_session([](auto &native) {
+            return native.was_last_input_accepted();
+          })) {
         ++loop_stats.dropped_submissions;
       }
 
@@ -4856,7 +5334,9 @@ namespace video {
         // PA can accept the first placeholder while intentionally emitting
         // nothing until its lookahead is primed. Keep submitting placeholders
         // until a packet actually exists; accepted input is not packet delivery.
-        bootstrap_state.placeholder_encoded = !native_session || native_session->has_emitted_any_frame();
+        bootstrap_state.placeholder_encoded = !native_pipelined_session || with_native_session([](auto &native) {
+          return native.has_emitted_any_frame();
+        });
       }
 
       session->request_normal_frame();
@@ -5005,6 +5485,8 @@ namespace video {
       result = disp.make_nvenc_encode_device(pix_fmt);
     } else if (dynamic_cast<const encoder_platform_formats_amf *>(encoder.platform_formats.get())) {
       result = disp.make_amf_encode_device(pix_fmt);
+    } else if (dynamic_cast<const encoder_platform_formats_qsv *>(encoder.platform_formats.get())) {
+      result = disp.make_qsv_encode_device(pix_fmt);
     }
 
     if (result) {
@@ -5415,6 +5897,7 @@ namespace video {
     int consecutive_encoder_initialization_failures = 0;
 #ifdef _WIN32
     int consecutive_native_amf_runtime_failures = 0;
+    int consecutive_native_qsv_runtime_failures = 0;
 #endif
 
     // Encoding takes place on this thread (async-capture mode; capture lives in
@@ -5521,6 +6004,21 @@ namespace video {
         rtx_hdr_metadata_refresh
       );
 #ifdef _WIN32
+      if (encode_result == encode_run_result_e::native_amf_failed && &session_encoder == &quicksync) {
+        // Same contract as native AMF: runtime fatals rebuild the same native
+        // session, never a silent quicksync_legacy fallback, and stay bounded so
+        // a wedged Intel driver cannot busy-loop the stream. A quarantined
+        // oneVPL runtime makes every rebuild fail immediately, so the attempt
+        // counter is what ends the stream.
+        ++consecutive_native_qsv_runtime_failures;
+        if (consecutive_native_qsv_runtime_failures >= 3) {
+          BOOST_LOG(error) << "QSV: native runtime failed 3 times without a stable session; ending the stream without changing encoder implementations"sv;
+          return;
+        }
+        BOOST_LOG(warning) << "QSV: native runtime failed; rebuilding the native session (attempt "
+                           << consecutive_native_qsv_runtime_failures << " of 3)"sv;
+        continue;
+      }
       if (encode_result == encode_run_result_e::native_amf_failed && &session_encoder == &amdvce) {
         // Runtime fatals (TDR, sustained backpressure, output stalls) are
         // classified by the encoder layer as reinit requests. Rebuild the same
@@ -5570,6 +6068,7 @@ namespace video {
       consecutive_encoder_initialization_failures = 0;
 #ifdef _WIN32
       consecutive_native_amf_runtime_failures = 0;
+      consecutive_native_qsv_runtime_failures = 0;
 #endif
     }
   }
@@ -5691,6 +6190,13 @@ namespace video {
 
         session->request_idr_frame();
 
+#ifdef _WIN32
+        const bool native_pipelined_probe = dynamic_cast<amf_encode_session_t *>(session.get()) != nullptr ||
+                                            dynamic_cast<qsv_encode_session_t *>(session.get()) != nullptr;
+#else
+        const bool native_pipelined_probe = dynamic_cast<amf_encode_session_t *>(session.get()) != nullptr;
+#endif
+
         // Use a probe-local mail/queue to avoid stale packets from previous encoder sessions.
         auto probe_mail = std::make_shared<safe::mail_raw_t>();
         auto packets = probe_mail->queue<packet_t>(mail::video_packets);
@@ -5714,9 +6220,10 @@ namespace video {
           // Every submitted surface needs a unique PTS. Reusing frame index 1 for
           // hundreds of probe submissions violates the normal encoder contract and
           // makes delayed/catch-up output indistinguishable from a duplicate frame.
-          if (probe_attempts > 0 && dynamic_cast<amf_encode_session_t *>(session.get()) &&
-              session->convert(*probe_img)) {
-            BOOST_LOG(error) << "Encoder probe could not prepare the next native AMF lookahead surface"sv;
+          // Both native backends consume the reserved surface on submission, so
+          // the probe image is converted into a fresh one for every attempt.
+          if (probe_attempts > 0 && native_pipelined_probe && session->convert(*probe_img)) {
+            BOOST_LOG(error) << "Encoder probe could not prepare the next native input surface"sv;
             return util::false_v<util::optional_t<int>>;
           }
           const auto probe_frame_index = static_cast<int64_t>(probe_attempts) + 1;
@@ -6052,6 +6559,12 @@ namespace video {
     // explicitly selected; native feature or capability failures must remain visible.
     if (!amf_selection_policy.include_legacy) {
       encoder_list.erase(std::remove(encoder_list.begin(), encoder_list.end(), &amdvce_legacy), encoder_list.end());
+    }
+    // Same rule for Intel: qsv::lifecycle::encoder_selection_policy never routes
+    // native QSV to the FFmpeg path, so quicksync_legacy probes only when the
+    // user asked for it by name.
+    if (config::video.encoder != "quicksync_legacy"sv) {
+      encoder_list.erase(std::remove(encoder_list.begin(), encoder_list.end(), &quicksync_legacy), encoder_list.end());
     }
 #endif
 

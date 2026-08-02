@@ -133,6 +133,10 @@ namespace qsv {
     std::size_t active_input_surface_count = 4;
     std::size_t next_input_surface_slot = 0;
     std::optional<std::size_t> prepared_input_surface_slot;
+    /// The slot the converter last rendered into. Sunshine deliberately submits
+    /// the same image again for minimum-FPS refresh, IDR requests and probing,
+    /// and those calls arrive without a new conversion.
+    std::optional<std::size_t> last_rendered_input_surface_slot;
     D3D11_TEXTURE2D_DESC input_surface_desc {};
 
     /// One outstanding MFXVideoENCODE_EncodeFrameAsync operation together with

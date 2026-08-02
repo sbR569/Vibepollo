@@ -1191,6 +1191,7 @@ namespace qsv {
     }
     next_input_surface_slot = 0;
     prepared_input_surface_slot.reset();
+    last_rendered_input_surface_slot.reset();
     input_surface_desc = {};
 
     {
@@ -1336,6 +1337,8 @@ namespace qsv {
 
     std::size_t slot_index = 0;
     std::size_t task_index = 0;
+    std::optional<std::size_t> duplicate_source_slot;
+    bool reserved_repeat_slot = false;
     {
       std::unique_lock lock(state_mutex);
       collect_completed_outputs_locked(result.frames);
@@ -1343,12 +1346,37 @@ namespace qsv {
         result.fatal = true;
         return result;
       }
-      if (!prepared_input_surface_slot) {
+      if (prepared_input_surface_slot) {
+        slot_index = *prepared_input_surface_slot;
+      } else if (last_rendered_input_surface_slot) {
+        // A repeat of the last converted image: minimum-FPS refresh, an IDR
+        // request or encoder probing. Prefer the very same surface once the
+        // runtime has released it, otherwise copy it into a free slot.
+        const auto source_slot = *last_rendered_input_surface_slot;
+        auto &source = input_surface_ring[source_slot];
+        if (source.state == lifecycle::input_surface_state_e::free && source.surface.Data.Locked == 0) {
+          slot_index = source_slot;
+        } else {
+          reclaim_released_input_slots_locked();
+          auto repeat_slot = find_free_input_slot_locked();
+          if (!repeat_slot) {
+            // The previous submission is still owned by the encoder. Dropping
+            // this duplicate is safer than overwriting a surface in flight.
+            BOOST_LOG(debug) << "QSV: no free surface to repeat frame " << frame_index << "; dropping it";
+            collect_completed_outputs_locked(result.frames);
+            return result;
+          }
+          slot_index = *repeat_slot;
+          duplicate_source_slot = source_slot;
+        }
+        lifecycle::reserve_slot(input_surface_ring[slot_index]);
+        next_input_surface_slot = (slot_index + 1) % active_input_surface_count;
+        reserved_repeat_slot = true;
+      } else {
         BOOST_LOG(error) << "QSV: encode called before any input surface was rendered";
         result.fatal = true;
         return result;
       }
-      slot_index = *prepared_input_surface_slot;
 
       std::optional<std::size_t> task;
       auto claim = [&]() {
@@ -1361,28 +1389,56 @@ namespace qsv {
         });
       }
       collect_completed_outputs_locked(result.frames);
+      const auto release_repeat_reservation = [&]() {
+        if (reserved_repeat_slot) {
+          auto &reserved = input_surface_ring[slot_index];
+          lifecycle::on_surface_released(reserved, reserved.generation);
+        }
+      };
       if (output_fatal) {
         if (task) {
           output_tasks[*task].claimed = false;
         }
+        release_repeat_reservation();
         result.fatal = true;
         return result;
       }
       if (!task) {
         // Every bitstream buffer is still in flight. Dropping this frame keeps
-        // the pipeline at its latency target; the reservation stays so the
-        // converter's next render reuses the same surface.
+        // the pipeline at its latency target; a reservation the converter still
+        // owns stays, so its next render reuses the same surface.
         BOOST_LOG(debug) << "QSV: no free bitstream buffer for frame " << frame_index
                          << "; dropping it";
+        release_repeat_reservation();
         return result;
       }
       task_index = *task;
+      last_rendered_input_surface_slot = slot_index;
       prepared_input_surface_slot.reset();
     }
 
     auto &slot = input_surface_ring[slot_index];
     auto &task = output_tasks[task_index];
     const auto slot_generation = slot.generation;
+
+    if (duplicate_source_slot) {
+      // The source surface is still owned by the encoder, so the repeated image
+      // is copied instead of being resubmitted in place.
+      Microsoft::WRL::ComPtr<ID3D11DeviceContext> immediate_context;
+      device->GetImmediateContext(immediate_context.GetAddressOf());
+      if (!immediate_context) {
+        BOOST_LOG(error) << "QSV: could not acquire the D3D11 context to repeat an input surface";
+        std::lock_guard lock(state_mutex);
+        task.claimed = false;
+        lifecycle::on_surface_released(slot, slot_generation);
+        result.fatal = true;
+        return result;
+      }
+      immediate_context->CopyResource(
+        slot.texture.Get(),
+        input_surface_ring[*duplicate_source_slot].texture.Get()
+      );
+    }
 
     // Zero-copy: the surface points straight at the texture the converter
     // rendered into, through the mfxHDLPair the allocator resolves.
@@ -1941,6 +1997,7 @@ namespace qsv {
 
     lifecycle::reserve_slot(input_surface_ring[*slot]);
     prepared_input_surface_slot = *slot;
+    last_rendered_input_surface_slot = *slot;
     next_input_surface_slot = (*slot + 1) % active_input_surface_count;
     return input_surface_ring[*slot].texture.Get();
   }
@@ -2041,6 +2098,7 @@ namespace qsv {
     }
     next_input_surface_slot = 0;
     prepared_input_surface_slot.reset();
+    last_rendered_input_surface_slot.reset();
 
     if (!ensure_input_surface_count(active_input_surface_count)) {
       return false;
